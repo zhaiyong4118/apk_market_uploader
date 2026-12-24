@@ -1,30 +1,75 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 
-import 'package:apk_market_uploader/main.dart';
+import 'package:apk_market_uploader/app_state.dart';
+import 'package:apk_market_uploader/models/apk_info.dart';
+import 'package:apk_market_uploader/models/app_profile.dart';
+import 'package:apk_market_uploader/models/market_credential.dart';
+import 'package:apk_market_uploader/models/market_type.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  group('MarketInfo.isComplete', () {
+    test('必填字段齐全才算完成(secret 字段也必填)', () {
+      final huawei = MarketType.huawei.info;
+      expect(
+        huawei.isComplete({
+          'clientId': 'a',
+          'appId': 'b',
+          'clientSecret': 'c',
+        }),
+        isTrue,
+      );
+      expect(huawei.isComplete({'clientId': 'a', 'appId': 'b'}), isFalse,
+          reason: '缺少 clientSecret');
+    });
+  });
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+  group('AppState 上传判定', () {
+    AppProfile profile() => AppProfile(
+          packageName: 'com.demo.app',
+          markets: {
+            MarketType.huawei: MarketCredential(
+              type: MarketType.huawei,
+              enabled: true,
+              fields: const {
+                'clientId': 'a',
+                'appId': 'b',
+                'clientSecret': 'c',
+              },
+            ),
+            MarketType.xiaomi: MarketCredential(
+              type: MarketType.xiaomi,
+              enabled: true,
+              fields: const {
+                'userName': 'u',
+                'publicKey': 'p',
+                'privateKey': 's',
+              },
+            ),
+          },
+        );
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    test('未选 APK 不可上传', () {
+      final state = AppState(
+        profiles: [profile()],
+        selectedPackageName: 'com.demo.app',
+        selectedMarkets: {MarketType.huawei},
+      );
+      expect(state.canUpload, isFalse);
+    });
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    test('仅上传模式过滤掉不支持的市场(小米)', () {
+      final state = AppState(
+        profiles: [profile()],
+        selectedPackageName: 'com.demo.app',
+        apk: const ApkInfo(
+          filePath: '/tmp/x.apk',
+          fileName: 'x.apk',
+          size: 1024,
+        ),
+        uploadOnly: true,
+        selectedMarkets: {MarketType.huawei, MarketType.xiaomi},
+      );
+      expect(state.uploadableSelectedMarkets, [MarketType.huawei]);
+    });
   });
 }

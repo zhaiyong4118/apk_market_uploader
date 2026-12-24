@@ -1,0 +1,247 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../app_state.dart';
+import '../markets/market_client_factory.dart';
+import '../models/app_profile.dart';
+import '../models/apk_status.dart';
+import '../models/market_credential.dart';
+import '../models/market_type.dart';
+import '../models/upload_task.dart';
+import '../services/apk_inspector.dart';
+import '../services/upload_orchestrator.dart';
+import '../storage/profile_repository.dart';
+import '../storage/secret_store.dart';
+
+// ---- 基础设施 ----
+
+final prefsProvider = Provider<SharedPreferences>(
+  (ref) => throw UnimplementedError('bootstrap 时覆盖'),
+);
+final secretStoreProvider = Provider((ref) => SecretStore());
+final profileRepoProvider =
+    Provider((ref) => ProfileRepository(ref.watch(secretStoreProvider)));
+final apkInspectorProvider = Provider((ref) => ApkInspector());
+final orchestratorProvider =
+    Provider((ref) => UploadOrchestrator(ref.watch(apkInspectorProvider)));
+
+final appControllerProvider =
+    StateNotifierProvider<AppController, AppState>((ref) {
+  return AppController(
+    repo: ref.watch(profileRepoProvider),
+    inspector: ref.watch(apkInspectorProvider),
+    orchestrator: ref.watch(orchestratorProvider),
+    prefs: ref.watch(prefsProvider),
+  );
+});
+
+const _kLastProfile = 'last_selected_package';
+
+/// 全局状态控制器。
+class AppController extends StateNotifier<AppState> {
+  AppController({
+    required this._repo,
+    required this._inspector,
+    required this._orchestrator,
+    required this.prefs,
+  }) : super(const AppState()) {
+    load();
+  }
+
+  final ProfileRepository _repo;
+  final ApkInspector _inspector;
+  final UploadOrchestrator _orchestrator;
+  final SharedPreferences prefs;
+
+  Future<void> load() async {
+    state = state.copyWith(loadingProfiles: true);
+    final profiles = await _repo.loadAll();
+    final lastPkg = prefs.getString(_kLastProfile);
+    final selected = profiles.any((p) => p.packageName == lastPkg)
+        ? lastPkg
+        : (profiles.isNotEmpty ? profiles.first.packageName : null);
+    state = state.copyWith(
+      profiles: profiles,
+      selectedPackageName: selected,
+      statuses: const {},
+      tasks: const {},
+      uploadOnly: prefs.getBool('upload_only') ?? false,
+      loadingProfiles: false,
+    );
+    if (selected != null) refreshStatuses();
+  }
+
+  void selectProfile(String packageName) {
+    if (packageName == state.selectedPackageName) return;
+    prefs.setString(_kLastProfile, packageName);
+    state = state.copyWith(
+      selectedPackageName: packageName,
+      statuses: const {},
+      tasks: const {},
+      clearApk: true,
+      selectedMarkets: const {},
+    );
+    refreshStatuses();
+  }
+
+  Future<void> saveProfile(AppProfile profile) async {
+    final list = [...state.profiles];
+    final idx = list.indexWhere((p) => p.packageName == profile.packageName);
+    if (idx >= 0) {
+      list[idx] = profile;
+    } else {
+      list.add(profile);
+    }
+    await _repo.saveAll(list);
+    state = state.copyWith(
+      profiles: list,
+      selectedPackageName: profile.packageName,
+      statuses: const {},
+    );
+    await prefs.setString(_kLastProfile, profile.packageName);
+    refreshStatuses();
+  }
+
+  Future<void> deleteProfile(String packageName) async {
+    final profile =
+        state.profiles.firstWhere((p) => p.packageName == packageName);
+    await _repo.removeProfile(profile);
+    final remaining =
+        state.profiles.where((p) => p.packageName != packageName).toList();
+    final nextSel = remaining.isNotEmpty ? remaining.first.packageName : null;
+    state = state.copyWith(
+      profiles: remaining,
+      selectedPackageName: nextSel,
+      statuses: const {},
+      tasks: const {},
+      clearApk: true,
+    );
+    if (nextSel != null) {
+      prefs.setString(_kLastProfile, nextSel);
+      refreshStatuses();
+    }
+  }
+
+  // ---- b: 状态查询 ----
+
+  Future<void> refreshStatuses() async {
+    final profile = state.selectedProfile;
+    if (profile == null) return;
+    state = state.copyWith(refreshingStatus: true);
+    final results = <MarketType, ApkStatus>{};
+    await Future.wait(kAllMarkets.map((m) async {
+      final cred = profile.credential(m);
+      if (!cred.isConfigured) {
+        results[m] = ApkStatus(
+          market: m,
+          ok: false,
+          error: cred.enabled ? '凭证不完整' : '未启用',
+        );
+        return;
+      }
+      final client = createMarketClient(cred, packageName: profile.packageName);
+      if (!client.supportsStatusQuery) {
+        results[m] = ApkStatus.notSupported(m);
+        return;
+      }
+      try {
+        results[m] = await client.queryStatus();
+      } catch (e) {
+        results[m] = ApkStatus.failed(m, _err(e));
+      }
+    }));
+    state = state.copyWith(statuses: results, refreshingStatus: false);
+  }
+
+  // ---- c/d: APK 选择与上传 ----
+
+  Future<void> pickApk(String path) async {
+    final info = await _inspector.inspect(path);
+    final profile = state.selectedProfile;
+    // 默认勾选:已配置且(非仅上传模式下)全部;仅上传模式过滤掉小米。
+    final defaults = profile == null
+        ? <MarketType>{}
+        : profile.configuredMarkets
+            .where((m) => state.uploadOnly ? m.info.supportsUploadOnly : true)
+            .toSet();
+    state = state.copyWith(
+      apk: info,
+      tasks: const {},
+      selectedMarkets: defaults,
+    );
+  }
+
+  void clearApk() => state = state.copyWith(clearApk: true, tasks: const {});
+
+  void updateApkMeta({String? packageName, String? versionName, int? versionCode}) {
+    final apk = state.apk;
+    if (apk == null) return;
+    state = state.copyWith(
+      apk: apk.copyWith(
+        packageName: packageName,
+        versionName: versionName,
+        versionCode: versionCode,
+      ),
+    );
+  }
+
+  void toggleMarket(MarketType m, bool on) {
+    final set = {...state.selectedMarkets};
+    on ? set.add(m) : set.remove(m);
+    state = state.copyWith(selectedMarkets: set);
+  }
+
+  void setUpdateDesc(String v) => state = state.copyWith(updateDesc: v);
+
+  void setUploadOnly(bool v) {
+    // 切到仅上传时,移除不支持的市场(小米)。
+    var set = state.selectedMarkets;
+    if (v) set = set.where((m) => m.info.supportsUploadOnly).toSet();
+    state = state.copyWith(uploadOnly: v, selectedMarkets: set);
+    prefs.setBool('upload_only', v);
+  }
+
+  Future<void> startUpload() async {
+    final profile = state.selectedProfile;
+    final apk = state.apk;
+    if (profile == null || apk == null) return;
+    final targets = state.uploadableSelectedMarkets;
+    if (targets.isEmpty) return;
+
+    final initialTasks = <MarketType, UploadTask>{
+      for (final m in targets) m: UploadTask(market: m),
+    };
+    state = state.copyWith(uploading: true, tasks: initialTasks);
+
+    final mode =
+        state.uploadOnly ? UploadMode.uploadOnly : UploadMode.uploadAndSubmit;
+
+    await _orchestrator.run(
+      profile: profile,
+      markets: targets,
+      apk: apk,
+      mode: mode,
+      updateDesc: state.updateDesc,
+      onTask: (task) {
+        state = state.copyWith(
+          tasks: {...state.tasks, task.market: task},
+        );
+      },
+    );
+    state = state.copyWith(uploading: false);
+    // 上传后刷新状态(支持查询的市场)
+    refreshStatuses();
+  }
+
+  String _err(Object e) {
+    final s = e.toString();
+    if (s.contains('SocketException') || s.contains('Failed host')) {
+      return '网络错误(检查网络/代理)';
+    }
+    return s.replaceFirst('Exception: ', '');
+  }
+}
+
+/// 便捷:读取某市场凭证用于配置页。
+MarketCredential credentialOf(AppProfile? p, MarketType m) =>
+    p?.credential(m) ?? MarketCredential.empty(m);

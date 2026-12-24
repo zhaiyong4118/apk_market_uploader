@@ -13,14 +13,18 @@ import '../models/market_type.dart';
 /// 与明文配置(app_profiles.json)分离存放。若后续正式签名,可切回
 /// flutter_secure_storage(Keychain)。
 class SecretStore {
-  SecretStore();
+  /// [baseDir] 仅用于测试注入,生产环境走 [getApplicationSupportDirectory]。
+  SecretStore({this.baseDir});
+
+  final Directory? baseDir;
 
   static const _fileName = 'market_credentials.json';
 
   Map<String, dynamic>? _cache;
 
   Future<File> _file() async {
-    final dir = await getApplicationSupportDirectory();
+    final dir = baseDir ?? await getApplicationSupportDirectory();
+    if (!await dir.exists()) await dir.create(recursive: true);
     return File('${dir.path}/$_fileName');
   }
 
@@ -47,25 +51,37 @@ class SecretStore {
   static String _bucketKey(String packageName, MarketType market) =>
       '$packageName::${market.storageKey}';
 
-  Future<void> write(
+  /// 批量写入某市场敏感字段(空值视为删除)。整组字段单次落盘,
+  /// 避免逐字段重写文件时出现半写状态。
+  Future<void> writeAll(
     String packageName,
     MarketType market,
-    String fieldKey,
-    String value,
+    Map<String, String> values,
   ) async {
     final data = await _load();
     final bk = _bucketKey(packageName, market);
     final bucket = <String, String>{
       ...?((data[bk] as Map?)?.map((k, v) => MapEntry('$k', '$v'))),
     };
-    if (value.isEmpty) {
-      bucket.remove(fieldKey);
-    } else {
-      bucket[fieldKey] = value;
+    for (final e in values.entries) {
+      final v = e.value.trim();
+      if (v.isEmpty) {
+        bucket.remove(e.key);
+      } else {
+        bucket[e.key] = v;
+      }
     }
     data[bk] = bucket;
     await _flush();
   }
+
+  Future<void> write(
+    String packageName,
+    MarketType market,
+    String fieldKey,
+    String value,
+  ) =>
+      writeAll(packageName, market, {fieldKey: value});
 
   Future<String?> read(
     String packageName,

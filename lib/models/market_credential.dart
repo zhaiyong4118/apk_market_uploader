@@ -21,6 +21,21 @@ class MarketCredential {
   /// 启用且必填字段齐全,才可上传。
   bool get isConfigured => enabled && info.isComplete(fields);
 
+  /// 缺少的必填字段 key(空表示齐全)。
+  List<String> get missingRequiredKeys => info.fields
+      .where((f) => f.required && (fields[f.key]?.trim().isEmpty ?? true))
+      .map((f) => f.key)
+      .toList(growable: false);
+
+  /// 缺少的必填字段展示名(用于提示用户具体缺哪一项)。
+  List<String> get missingRequiredLabels => info.fields
+      .where((f) => f.required && (fields[f.key]?.trim().isEmpty ?? true))
+      .map((f) => f.label)
+      .toList(growable: false);
+
+  /// 已启用但缺少必填字段。
+  bool get isIncomplete => enabled && missingRequiredKeys.isNotEmpty;
+
   String? value(String key) => fields[key];
 
   MarketCredential copyWith({
@@ -37,7 +52,7 @@ class MarketCredential {
   factory MarketCredential.empty(MarketType type) =>
       MarketCredential(type: type);
 
-  /// 仅序列化非敏感字段(敏感值走 Keychain,不落 JSON)。
+  /// 仅序列化非敏感字段(敏感值走独立文件,不落 JSON)。
   Map<String, dynamic> toPlainJson() => {
         'enabled': enabled,
         'fields': {

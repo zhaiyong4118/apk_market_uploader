@@ -8,16 +8,19 @@ import '../models/market_credential.dart';
 import '../models/market_type.dart';
 import 'secret_store.dart';
 
-/// 配置的 JSON 持久化(明文) + 敏感字段(Keychain)聚合仓库。
+/// 配置的 JSON 持久化(明文) + 敏感字段(独立文件)聚合仓库。
 class ProfileRepository {
-  ProfileRepository(this._secrets);
+  /// [baseDir] 仅用于测试注入,生产环境走 [getApplicationSupportDirectory]。
+  ProfileRepository(this._secrets, {this.baseDir});
 
   final SecretStore _secrets;
+  final Directory? baseDir;
 
   static const _fileName = 'app_profiles.json';
 
   Future<File> _file() async {
-    final dir = await getApplicationSupportDirectory();
+    final dir = baseDir ?? await getApplicationSupportDirectory();
+    if (!await dir.exists()) await dir.create(recursive: true);
     return File('${dir.path}/$_fileName');
   }
 
@@ -67,25 +70,18 @@ class ProfileRepository {
 
   Future<void> saveAll(List<AppProfile> profiles) async {
     // 先持久化敏感字段,再写 JSON(明文)。
-    final keepPackages = profiles.map((p) => p.packageName).toSet();
     for (final p in profiles) {
-      for (final type in kAllMarkets) {
-        final cred = p.credential(type);
-        for (final k in type.info.secretKeys) {
-          await _secrets.write(
-            p.packageName,
-            type,
-            k,
-            cred.fields[k]?.trim() ?? '',
-          );
-        }
+      for (final entry in p.markets.entries) {
+        final type = entry.key;
+        final cred = entry.value;
+        await _secrets.writeAll(p.packageName, type, {
+          for (final k in type.info.secretKeys) k: cred.fields[k] ?? '',
+        });
       }
     }
     final file = await _file();
     final data = profiles.map((p) => p.toPlainJson()).toList();
     await file.writeAsString(jsonEncode(data));
-    // 说明:被删除 profile 的 Keychain 残留在 removeProfile 中显式清理。
-    assert(keepPackages.isNotEmpty || profiles.isEmpty);
   }
 
   Future<void> removeProfile(AppProfile profile) async {

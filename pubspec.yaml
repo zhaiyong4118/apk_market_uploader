@@ -52,6 +52,7 @@ dependencies:
   # 加密 / 哈希 / 签名
   crypto: ^3.0.5
   pointycastle: ^3.9.1
+  asn1lib: ^1.5.1
   # APK(zip)解析
   archive: ^3.6.1
 

@@ -3,11 +3,11 @@ import 'market_type.dart';
 
 /// 以包名为维度的应用配置,聚合各市场凭证。
 class AppProfile {
-  const AppProfile({
+  AppProfile({
     required this.packageName,
     this.displayName = '',
     Map<MarketType, MarketCredential> markets = const {},
-  }) : _markets = markets;
+  }) : markets = Map.unmodifiable(markets);
 
   /// 唯一键。
   final String packageName;
@@ -15,12 +15,10 @@ class AppProfile {
   /// 便于识别的应用名。
   final String displayName;
 
-  final Map<MarketType, MarketCredential> _markets;
-
-  Map<MarketType, MarketCredential> get markets => Map.unmodifiable(_markets);
+  final Map<MarketType, MarketCredential> markets;
 
   MarketCredential credential(MarketType type) =>
-      _markets[type] ?? MarketCredential.empty(type);
+      markets[type] ?? MarketCredential.empty(type);
 
   /// 已配置(启用+凭证齐全)的市场。
   List<MarketType> get configuredMarkets => kAllMarkets
@@ -35,12 +33,12 @@ class AppProfile {
     return AppProfile(
       packageName: packageName ?? this.packageName,
       displayName: displayName ?? this.displayName,
-      markets: markets ?? _markets,
+      markets: markets ?? this.markets,
     );
   }
 
   AppProfile withCredential(MarketType type, MarketCredential credential) {
-    final next = Map<MarketType, MarketCredential>.from(_markets);
+    final next = Map<MarketType, MarketCredential>.from(markets);
     next[type] = credential;
     return copyWith(markets: next);
   }
@@ -49,7 +47,7 @@ class AppProfile {
         'packageName': packageName,
         'displayName': displayName,
         'markets': {
-          for (final e in _markets.entries) e.key.storageKey: e.value.toPlainJson(),
+          for (final e in markets.entries) e.key.storageKey: e.value.toPlainJson(),
         },
       };
 }

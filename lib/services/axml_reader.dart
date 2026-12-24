@@ -164,8 +164,8 @@ class AxmlReader {
   String _readUtf8(int p) {
     var at = p;
     // 跳过字符长度(1 或 2 字节)
-    var b = _bytes[at];
-    if ((b & 0x80) != 0) at += 2; else at += 1;
+    final b = _bytes[at];
+    at += (b & 0x80) != 0 ? 2 : 1;
     // 字节长度
     final lenHigh = _bytes[at];
     int byteLen;

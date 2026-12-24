@@ -71,7 +71,7 @@ class MarketInfo {
       fields.where((f) => !f.secret).map((f) => f.key).toList(growable: false);
 }
 
-const Map<MarketType, MarketInfo> kMarkets = {
+final Map<MarketType, MarketInfo> kMarkets = {
   MarketType.huawei: MarketInfo(
     type: MarketType.huawei,
     displayName: '华为应用市场',

@@ -20,7 +20,6 @@ class HonorClient extends MarketClient {
 
   String get _clientId => credential.value('clientId') ?? '';
   String get _clientSecret => credential.value('clientSecret') ?? '';
-  String get _appId => credential.value('appId') ?? '';
 
   String? _token;
 
@@ -52,7 +51,7 @@ class HonorClient extends MarketClient {
   Future<ApkStatus> queryStatus() async {
     final resp = await dio.get<Map<String, dynamic>>(
       '$_domain/publish/v2/app-info',
-      queryParameters: {'appId': _appId, 'lang': 'zh-CN'},
+      queryParameters: {'packageName': packageName, 'lang': 'zh-CN'},
       options: Options(headers: await _headers()),
     );
     final data = resp.data ?? const {};
@@ -80,7 +79,7 @@ class HonorClient extends MarketClient {
     final urlResp = await dio.get<Map<String, dynamic>>(
       '$_domain/publish/v2/upload-url/for-obs',
       queryParameters: {
-        'appId': _appId,
+        'packageName': packageName,
         'fileName': apk.fileName,
         'contentLength': apk.size,
         'sha256': sha256,
@@ -102,7 +101,7 @@ class HonorClient extends MarketClient {
     );
     await dio.post<Map<String, dynamic>>(
       '$_domain/publish/v2/app-file-info',
-      queryParameters: {'appId': _appId},
+      queryParameters: {'packageName': packageName},
       options: Options(headers: await _headers()),
       data: {
         'lang': 'zh-CN',
@@ -123,7 +122,7 @@ class HonorClient extends MarketClient {
     if (updateDesc != null && updateDesc.trim().isNotEmpty) {
       await dio.post<Map<String, dynamic>>(
         '$_domain/publish/v2/app-language-info',
-        queryParameters: {'appId': _appId},
+        queryParameters: {'packageName': packageName},
         options: Options(headers: await _headers()),
         data: {
           'defaultLanguage': 'zh-CN',
@@ -135,7 +134,7 @@ class HonorClient extends MarketClient {
     }
     final resp = await dio.post<Map<String, dynamic>>(
       '$_domain/publish/v2/app-submit',
-      queryParameters: {'appid': _appId},
+      queryParameters: {'packageName': packageName},
       options: Options(headers: await _headers()),
     );
     final code = (resp.data?['ret'] as Map?)?['code'] ?? resp.data?['code'];

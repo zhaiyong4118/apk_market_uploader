@@ -140,7 +140,6 @@ final Map<MarketType, MarketInfo> kMarkets = {
       CredentialFieldSpec(key: 'clientId', label: 'Client ID', required: true),
       CredentialFieldSpec(
           key: 'clientSecret', label: 'Client Secret', secret: true),
-      CredentialFieldSpec(key: 'appId', label: 'App ID', required: true),
     ],
     consoleUrlBuilder: (pkg) => 'https://developer.honor.com/cn/',
   ),

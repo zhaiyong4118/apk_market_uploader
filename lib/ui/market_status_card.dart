@@ -42,7 +42,11 @@ class MarketStatusCard extends ConsumerWidget {
                 ],
               ),
               const SizedBox(height: 8),
-              _Body(status: status, configured: configured),
+              _Body(
+                market: market,
+                status: status,
+                configured: configured,
+              ),
               const SizedBox(height: 10),
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
@@ -110,7 +114,12 @@ class _StatusChip extends StatelessWidget {
 }
 
 class _Body extends StatelessWidget {
-  const _Body({required this.status, required this.configured});
+  const _Body({
+    required this.market,
+    required this.status,
+    required this.configured,
+  });
+  final MarketType market;
   final ApkStatus? status;
   final bool configured;
 
@@ -124,10 +133,23 @@ class _Body extends StatelessWidget {
     final s = status;
     if (s == null) return Text('点击刷新获取市场状态', style: small);
     if (!s.ok) {
-      return Text(s.error ?? '—',
-          style: small?.copyWith(color: theme.colorScheme.error),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis);
+      final err = s.error ?? '—';
+      return InkWell(
+        onTap: () => _showDetail(context, err),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(err,
+                style: small?.copyWith(color: theme.colorScheme.error),
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis),
+            Text('点击查看完整错误',
+                style: small?.copyWith(
+                    color: theme.colorScheme.primary, fontSize: 11)),
+          ],
+        ),
+      );
     }
     final lines = <Widget>[
       if (s.versionName != null || s.versionCode != null)
@@ -137,6 +159,27 @@ class _Body extends StatelessWidget {
     ];
     if (lines.isEmpty) return Text('已获取状态', style: small);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: lines);
+  }
+
+  void _showDetail(BuildContext context, String err) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('${market.displayName} 查询失败'),
+        content: SizedBox(
+          width: 520,
+          child: SingleChildScrollView(
+            child: SelectableText(err),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('关闭'),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _row(ThemeData theme, String k, String v) => Padding(

@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -234,6 +235,17 @@ class AppController extends StateNotifier<AppState> {
   }
 
   String _err(Object e) {
+    if (e is DioException) {
+      final st = e.response?.statusCode;
+      final data = e.response?.data;
+      final parts = <String>[
+        if (st != null) 'HTTP $st',
+        if (e.message != null) e.message!,
+        if (data != null) data.toString(),
+      ];
+      if (parts.isNotEmpty) return parts.join(' | ');
+      return '网络错误(${e.type.name})';
+    }
     final s = e.toString();
     if (s.contains('SocketException') || s.contains('Failed host')) {
       return '网络错误(检查网络/代理)';

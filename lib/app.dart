@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'ui/home_page.dart';
+import 'ui/theme.dart';
 
 class ApkMarketUploaderApp extends StatelessWidget {
   const ApkMarketUploaderApp({super.key});
@@ -8,13 +9,9 @@ class ApkMarketUploaderApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'APK 市场上传',
+      title: 'APK 发布台',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2962FF)),
-        useMaterial3: true,
-        visualDensity: VisualDensity.comfortable,
-      ),
+      theme: buildAppTheme(),
       home: const HomePage(),
     );
   }

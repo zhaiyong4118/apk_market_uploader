@@ -10,6 +10,10 @@ class SecretStore {
       : _storage = storage ??
             const FlutterSecureStorage(
               aOptions: AndroidOptions(encryptedSharedPreferences: true),
+              // macOS App Sandbox 下使用 data-protection keychain 会因缺少
+              // keychain-access-groups  entitlement 报 -34018,导致写入失败。
+              // 关闭后走传统 Security 框架,沙箱内无需额外 entitlement。
+              mOptions: MacOsOptions(useDataProtectionKeyChain: false),
             );
 
   final FlutterSecureStorage _storage;

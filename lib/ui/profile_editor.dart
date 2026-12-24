@@ -109,17 +109,27 @@ class _ProfileEditorState extends ConsumerState<_ProfileEditor> {
     );
     final controller = ref.read(appControllerProvider.notifier);
     final old = widget.existingPackageName;
-    if (old != null && old != packageName) {
-      // 包名变更:清理旧配置(含其 Keychain 凭证)。
-      final oldProfile = ref
-          .read(appControllerProvider)
-          .profiles
-          .where((p) => p.packageName == old)
-          .firstOrNull;
-      if (oldProfile != null) await controller.deleteProfile(old);
+    try {
+      if (old != null && old != packageName) {
+        // 包名变更:清理旧配置(含其 Keychain 凭证)。
+        final oldProfile = ref
+            .read(appControllerProvider)
+            .profiles
+            .where((p) => p.packageName == old)
+            .firstOrNull;
+        if (oldProfile != null) await controller.deleteProfile(old);
+      }
+      await controller.saveProfile(profile);
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('保存失败: $e'),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
     }
-    await controller.saveProfile(profile);
-    if (mounted) Navigator.pop(context);
   }
 
   @override

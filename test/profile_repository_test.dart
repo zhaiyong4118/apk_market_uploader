@@ -98,6 +98,44 @@ void main() {
     expect(cred.isConfigured, isFalse);
   });
 
+  test('upsertProfile 覆盖同名配置并清理被移除市场的敏感字段', () async {
+    await repo.upsertProfile(AppProfile(
+      packageName: 'com.demo.app',
+      markets: {
+        MarketType.huawei: const MarketCredential(
+          type: MarketType.huawei,
+          fields: {'clientId': 'cid', 'clientSecret': 'old', 'appId': 'app'},
+        ),
+        MarketType.honor: const MarketCredential(
+          type: MarketType.honor,
+          fields: {'clientId': 'hcid', 'clientSecret': 'hsec'},
+        ),
+      },
+    ));
+    await repo.upsertProfile(AppProfile(
+      packageName: 'com.demo.app',
+      displayName: '新名称',
+      markets: {
+        MarketType.huawei: const MarketCredential(
+          type: MarketType.huawei,
+          fields: {'clientId': 'cid2', 'clientSecret': 'new', 'appId': 'app'},
+        ),
+      },
+    ));
+
+    final all = await repo.loadAll();
+    expect(all, hasLength(1));
+    final p = all.single;
+    expect(p.displayName, '新名称');
+    expect(p.credential(MarketType.huawei).fields['clientSecret'], 'new');
+    expect(p.markets.containsKey(MarketType.honor), isFalse);
+    final secrets = jsonDecode(
+      File('${dir.path}/market_credentials.json').readAsStringSync(),
+    ) as Map;
+    expect(secrets['com.demo.app::honor'], isNull,
+        reason: '被移除市场的敏感字段应清理');
+  });
+
   test('完全未填写凭证的市场既未配置也不算待完善', () {
     final cred = const MarketCredential(type: MarketType.huawei);
     expect(cred.isConfigured, isFalse);

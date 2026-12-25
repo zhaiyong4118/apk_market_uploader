@@ -182,6 +182,7 @@ void main() {
       expect(server.methods, ['POST', 'GET', 'POST', 'PUT', 'POST']);
       final release = (server.updated!['releases'] as List).single as Map;
       expect(release['status'], result.status);
+      expect(release['name'], '765');
       expect(release['versionCodes'], ['765']);
       expect(release, isNot(contains('userFraction')));
       expect(release['releaseNotes'], [
@@ -196,6 +197,13 @@ void main() {
     final result = await publish(server, options: const GooglePlayReleaseOptions(track: 'production', draft: true, rolloutFraction: 0.2));
     expect(result.status, 'draft');
     expect((server.updated!['releases'] as List).single, isNot(contains('userFraction')));
+  });
+
+  test('release name uses provided version name', () async {
+    final server = _Server();
+    await publish(server, options: const GooglePlayReleaseOptions(releaseName: '1.1.33'));
+    final release = (server.updated!['releases'] as List).single as Map;
+    expect(release['name'], '1.1.33');
   });
 
   test('production staged release sends inProgress and fraction', () async {
@@ -220,7 +228,7 @@ void main() {
     expect(server.updated!['track'], 'closed-team');
   });
 
-  for (final state in ['draft', 'inProgress', 'halted']) {
+  for (final state in ['inProgress', 'halted']) {
     test('refuses existing $state before uploading and cleans up', () async {
       final server = _Server()
         ..releases = [
@@ -232,6 +240,21 @@ void main() {
       expect(server.client.closed, isTrue);
     });
   }
+
+  test('existing draft is replaced by new upload', () async {
+    final server = _Server()
+      ..releases = [
+        {'status': 'completed', 'versionCodes': ['1']},
+        {'status': 'draft', 'versionCodes': ['2']},
+      ];
+    final result = await publish(server, uploadOnly: true);
+    expect(result.status, 'draft');
+    expect(server.methods, ['POST', 'GET', 'POST', 'PUT', 'POST']);
+    final releases = server.updated!['releases'] as List;
+    expect(releases, hasLength(1));
+    expect((releases.single as Map)['status'], 'draft');
+    expect((releases.single as Map)['versionCodes'], ['765']);
+  });
 
   for (final step in ['insert', 'get', 'upload', 'update', 'commit']) {
     test('$step API failure is safe, not retried, and edit cleaned up', () async {
@@ -307,7 +330,7 @@ void main() {
     final server = _Server()
       ..failStep = 'delete'
       ..releases = [
-        {'status': 'draft'},
+        {'status': 'inProgress'},
       ];
     await expectLater(publish(server), throwsA(isA<GooglePlayPublisherException>().having((e) => e.message, 'conflict retained', contains('已有'))));
     expect(server.client.closed, isTrue);

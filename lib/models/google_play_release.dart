@@ -5,12 +5,16 @@ class GooglePlayReleaseOptions {
     this.language = 'zh-CN',
     this.rolloutFraction,
     this.draft = false,
+    this.releaseName,
   });
 
   final String track;
   final String language;
   final double? rolloutFraction;
   final bool draft;
+
+  /// 发布版本名称；为空时发布器退回使用上传返回的 versionCode。
+  final String? releaseName;
 
   void validate() {
     if (track.trim().isEmpty) {

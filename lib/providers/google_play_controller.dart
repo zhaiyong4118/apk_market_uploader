@@ -60,7 +60,16 @@ class GooglePlayState {
     track: track,
     language: language,
     draft: uploadOnly,
+    releaseName: releaseName,
   );
+
+  /// 默认用本地解析的版本名作为发布版本名称，缺失时退回 versionCode。
+  String? get releaseName {
+    final name = aab?.versionName?.trim();
+    if (name != null && name.isNotEmpty) return name;
+    final code = aab?.versionCode;
+    return code == null ? null : '$code';
+  }
 
   GooglePlayState copyWith({
     ApkInfo? aab,
@@ -162,9 +171,12 @@ class GooglePlayController extends StateNotifier<GooglePlayState> {
         options: options,
       );
       final releases = result.releases;
-      final codes = releases.expand((r) => r.versionCodes).toList();
-      final notes = releases.expand((r) => r.notes).toList();
+      final pending = releases.where((r) => const {'draft', 'inProgress', 'halted'}.contains(r.status)).toList();
+      final primary = pending.isNotEmpty ? pending.first : releases.firstOrNull;
+      final codes = primary?.versionCodes ?? const <String>[];
+      final notes = primary?.notes ?? const <GooglePlayReleaseNote>[];
       final preferred = notes.where((n) => n.language == options.language).toList();
+      final displayName = primary?.name?.trim();
       status = ApkStatus(
         market: MarketType.googlePlay,
         ok: true,
@@ -173,7 +185,7 @@ class GooglePlayController extends StateNotifier<GooglePlayState> {
             : releases.isEmpty
             ? '轨道暂无发布'
             : releases.map((r) => r.status ?? 'unknown').toSet().join(' / '),
-        versionName: '${options.track} · ${releases.map((r) => r.name).whereType<String>().join(' / ')}',
+        versionName: '${options.track} · ${displayName == null || displayName.isEmpty ? (codes.isEmpty ? '-' : codes.join(' / ')) : displayName}',
         versionCode: codes.isEmpty ? null : int.tryParse(codes.last),
         updateDesc: (preferred.isNotEmpty ? preferred : notes).map((n) => n.text).whereType<String>().join('\n'),
       );

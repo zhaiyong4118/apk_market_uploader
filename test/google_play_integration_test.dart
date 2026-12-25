@@ -17,6 +17,7 @@ import 'package:apk_market_uploader/models/market_credential.dart';
 import 'package:apk_market_uploader/models/market_type.dart';
 import 'package:apk_market_uploader/providers/app_controller.dart';
 import 'package:apk_market_uploader/providers/google_play_controller.dart';
+import 'package:apk_market_uploader/services/aab_inspector.dart';
 import 'package:apk_market_uploader/services/apk_inspector.dart';
 import 'package:apk_market_uploader/services/app_logger.dart';
 import 'package:apk_market_uploader/services/upload_orchestrator.dart';
@@ -124,7 +125,16 @@ class _Repo extends ProfileRepository {
 
 class _Inspector extends ApkInspector {
   @override
-  Future<ApkInfo> inspect(String path) async => ApkInfo(filePath: path, fileName: 'local.apk', size: 12);
+  Future<ApkInfo> inspect(String path) async =>
+      ApkInfo(filePath: path, fileName: 'local.apk', size: 12, versionCode: 1133, versionName: '1.1.33');
+}
+
+class _AabInspector extends AabInspector {
+  const _AabInspector();
+
+  @override
+  Future<ApkInfo> inspect(String path) async =>
+      ApkInfo(filePath: path, fileName: 'local.aab', size: 3, versionCode: 1133, versionName: '1.1.33');
 }
 
 // Keep real AppController mutation/locking/default-selection behavior, but
@@ -182,7 +192,7 @@ void main() {
     // Controller checks extension/length; ZIP validation belongs to publisher
     // unit tests. No real application bundle is uploaded here.
     aab = File('${dir.path}/local.aab')..writeAsBytesSync([1, 2, 3]);
-    play = GooglePlayController(publisher: publisher, app: app, profile: first);
+    play = GooglePlayController(publisher: publisher, inspector: const _AabInspector(), app: app, profile: first);
     await _tick();
   });
 
@@ -276,6 +286,24 @@ void main() {
     expect(publisher.queries.last.json, _json);
   });
 
+  test('status prefers pending release name over existing completed release', () async {
+    publisher.releases = const [
+      GooglePlayRelease(status: 'completed', name: '1.1.26', versionCodes: ['1126']),
+      GooglePlayRelease(
+        status: 'draft',
+        name: '1.1.33',
+        versionCodes: ['1133'],
+        notes: [GooglePlayReleaseNote(language: 'zh-CN', text: '新草稿')],
+      ),
+    ];
+    await play.refresh(force: true);
+    final status = play.state.status!;
+    expect(status.rawStatus, 'completed / draft');
+    expect(status.versionName, 'production · 1.1.33');
+    expect(status.versionCode, 1133);
+    expect(status.updateDesc, '新草稿');
+  });
+
   test('late old-package query cannot overwrite current package or refreshing flag', () async {
     publisher.holdQueries = true;
     final oldRefresh = play.refresh(force: true);
@@ -317,6 +345,7 @@ void main() {
     expect(call.options.track, 'production');
     expect(call.options.language, 'zh-CN');
     expect(call.options.rolloutFraction, isNull);
+    expect(call.options.releaseName, '1.1.33');
     expect(call.options.draft, isFalse);
     expect(call.uploadOnly, isFalse);
     call.result.complete(const GooglePlayPublishResult(track: 'production', versionCode: 42, status: 'completed'));

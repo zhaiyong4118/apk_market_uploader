@@ -163,7 +163,7 @@ class _GooglePlayPanelState extends ConsumerState<GooglePlayPanel> {
             ),
             const SizedBox(height: 20),
             const Text(
-              '将直接提交到正式版（production）。已有草稿或进行中发布时不自动覆盖；提交可能一并送审 Console 中待审的其他变更，操作期间勿在其他客户端或 Console 修改应用。API 成功不代表审核通过或已上架。',
+              '将直接提交到正式版（production）。已有草稿会被新上传替换；已有进行中或已暂停的发布时不自动覆盖。提交可能一并送审 Console 中待审的其他变更，操作期间勿在其他客户端或 Console 修改应用。API 成功不代表审核通过或已上架。',
               style: TextStyle(fontSize: 11.5, height: 1.5, color: AppColors.textSecondary),
             ),
             const SizedBox(height: 14),

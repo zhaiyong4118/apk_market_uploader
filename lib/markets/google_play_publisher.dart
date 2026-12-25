@@ -164,10 +164,11 @@ class GooglePlayPublisher {
       } on play.DetailedApiRequestError catch (error) {
         if (error.status != 404) rethrow;
       }
+      // 草稿尚未发布，可直接被新上传替换；进行中或已暂停的发布可能影响现有用户，仍拒绝自动覆盖。
       if ((existing?.releases ?? []).any(
-        (release) => const {'draft', 'inProgress', 'halted'}.contains(release.status),
+        (release) => const {'inProgress', 'halted'}.contains(release.status),
       )) {
-        throw const GooglePlayPublisherException('目标轨道已有草稿、进行中或已暂停的发布，请先在 Play Console 处理，避免覆盖。');
+        throw const GooglePlayPublisherException('目标轨道已有进行中或已暂停的发布，请先在 Play Console 处理，避免覆盖。');
       }
       final bundle = await api.edits.bundles.upload(
         packageName,
@@ -183,12 +184,15 @@ class GooglePlayPublisher {
           : options.rolloutFraction != null
           ? 'inProgress'
           : 'completed';
+      final preferredName = options.releaseName?.trim();
+      final releaseName = preferredName == null || preferredName.isEmpty ? '$versionCode' : preferredName;
       await api.edits.tracks.update(
         play.Track(
           track: options.track,
           releases: [
             play.TrackRelease(
               status: status,
+              name: releaseName,
               versionCodes: ['$versionCode'],
               userFraction: status == 'inProgress' ? options.rolloutFraction : null,
               releaseNotes: releaseNotes.isEmpty ? null : [play.LocalizedText(language: options.language, text: releaseNotes)],

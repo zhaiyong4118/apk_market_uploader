@@ -10,6 +10,7 @@ class CredentialFieldSpec {
     this.secret = false,
     this.multiline = false,
     this.fileDrop = false,
+    this.email = false,
     this.hint,
   });
 
@@ -30,6 +31,9 @@ class CredentialFieldSpec {
 
   /// 是否支持拖入本地文件自动解析写入(如小米公钥 .cer)。
   final bool fileDrop;
+
+  /// 是否要求邮箱格式(如小米账号)。
+  final bool email;
 
   final String? hint;
 }
@@ -120,7 +124,11 @@ final Map<MarketType, MarketInfo> kMarkets = {
     supportsUploadOnly: false,
     fields: [
       CredentialFieldSpec(
-          key: 'userName', label: '小米账号(邮箱)', required: true),
+          key: 'userName',
+          label: '小米账号(邮箱)',
+          required: true,
+          email: true,
+          hint: '登录小米开发者站的邮箱（非手机号）'),
       CredentialFieldSpec(
           key: 'publicKey',
           label: '公钥',
@@ -132,7 +140,8 @@ final Map<MarketType, MarketInfo> kMarkets = {
           key: 'privateKey',
           label: '私钥 / 访问密码',
           secret: true,
-          multiline: true),
+          multiline: true,
+          hint: '重置私钥后填最新私钥整串；未重置过才填登录密码'),
     ],
     consoleUrlBuilder: (pkg) => 'https://dev.mi.com/',
     guideUrl:
@@ -141,12 +150,13 @@ final Map<MarketType, MarketInfo> kMarkets = {
       '登录小米开放平台（dev.mi.com）→ 右上角「管理中心」→ 左侧菜单「应用服务 → 自动发布接口」。',
       '获取公钥：在页面「版本状态 → 获取公钥」点击「下载公钥文件」，将 .cer 文件直接拖入配置弹窗的「公钥」输入框即可自动解析；也可用文本编辑器打开复制内容粘贴。',
       '获取私钥：在「获取私钥」处点击「重置私钥」生成私钥字符串填入「私钥」；未重置过私钥时也可填开发者的登录密码。',
-      '「小米账号」填写登录小米开放平台的邮箱。',
+      '「小米账号」填写登录小米开发者站的邮箱（不是手机号/昵称）。',
     ],
     guidePitfalls: [
       '「自动发布接口」在管理中心左侧「应用服务」菜单下，不在应用管理或推送页。',
       '公钥不要手动改写：直接把下载的 .cer 文件拖入输入框即可；若手动复制，注意保留完整的 PEM 标记，标记缺空格或与内容粘连会导致解析失败。',
       '重置私钥后旧私钥立即失效，且作用于名下所有应用。',
+      '报 -20014 密码错误时依次排查：①「小米账号」填的是否为开发者站登录邮箱（不要填手机号）；②「私钥」是否为最近一次「重置私钥」生成的整串（重置后旧私钥和登录密码都会失效）；③粘贴内容不要带空格、换行或引号。',
       '小米上传即提交审核，不支持仅上传；状态查询只能拿到线上最新版本，官方未开放审核中版本/审核状态接口。',
     ],
   ),

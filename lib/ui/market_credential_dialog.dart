@@ -87,6 +87,10 @@ class _MarketCredentialDialogState
 
   /// 支持拖入文件的字段(如小米公钥)保存前统一规范化。
   String _normalizeField(String key, String value) {
+    if (_m == MarketType.xiaomi && key == 'privateKey') {
+      // 私钥为单行字符串，去掉误粘贴的换行/制表符。
+      return value.replaceAll(RegExp(r'[\r\n\t]+'), '').trim();
+    }
     final spec = _m.info.fields.where((f) => f.key == key).firstOrNull;
     if (spec?.fileDrop != true) return value;
     try {
@@ -471,6 +475,10 @@ class _MarketCredentialDialogState
         if (!_hasValue) return null;
         final s = v?.trim() ?? '';
         if (s.isEmpty) return '请填写 ${f.label}';
+        if (f.email &&
+            !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(s)) {
+          return '请填写邮箱，如 dev@example.com';
+        }
         if (f.fileDrop) {
           try {
             XiaomiSigner.normalizePublicKeyPem(s);

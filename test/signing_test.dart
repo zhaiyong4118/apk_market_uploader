@@ -72,6 +72,54 @@ void main() {
       expect(sigList[0]['name'], 'RequestData');
       expect(sigList[1]['hash'], paramMd5['apk']);
     });
+
+    test('1024 位公钥超长明文按单块上限分段加密并可逐段解密', () {
+      final pub1024 = File('test/fixtures/pub1024.pem').readAsStringSync();
+      final priv1024 = File('test/fixtures/priv1024.pem').readAsStringSync();
+      final paramMd5 = {
+        'RequestData': XiaomiSigner.md5OfString('{"userName":"a@b.c"}'),
+        'apk': '0123456789abcdef0123456789abcdef',
+      };
+      final sig = signer.buildSig(
+        paramMd5: paramMd5,
+        accessPassword: 'my-access-password',
+        publicKeyPem: pub1024,
+      );
+      final encrypted = _fromHex(sig);
+      expect(encrypted.length, 256,
+          reason: '1024位公钥单块128字节，明文超长应分2段');
+      final priv = _parsePrivate(priv1024);
+      final plain = <int>[];
+      for (var i = 0; i < encrypted.length; i += 128) {
+        final cipher = PKCS1Encoding(RSAEngine())
+          ..init(false, PrivateKeyParameter<RSAPrivateKey>(priv));
+        plain.addAll(cipher.process(encrypted.sublist(i, i + 128)));
+      }
+      final payload = jsonDecode(utf8.decode(plain)) as Map<String, dynamic>;
+      expect(payload['password'], 'my-access-password');
+      expect((payload['sig'] as List).length, 2);
+    });
+
+    test('2048 位公钥下超长访问密码同样分段加密', () {
+      final password = 'p' * 300;
+      final sig = signer.buildSig(
+        paramMd5: {'RequestData': 'a' * 32},
+        accessPassword: password,
+        publicKeyPem: pubPem,
+      );
+      final encrypted = _fromHex(sig);
+      expect(encrypted.length, 512,
+          reason: '2048位公钥单块256字节，超长明文应分2段');
+      final priv = _parsePrivate(privPem);
+      final plain = <int>[];
+      for (var i = 0; i < encrypted.length; i += 256) {
+        final cipher = PKCS1Encoding(RSAEngine())
+          ..init(false, PrivateKeyParameter<RSAPrivateKey>(priv));
+        plain.addAll(cipher.process(encrypted.sublist(i, i + 256)));
+      }
+      final payload = jsonDecode(utf8.decode(plain)) as Map<String, dynamic>;
+      expect(payload['password'], password);
+    });
   });
 
   group('XiaomiSigner 公钥规范化', () {

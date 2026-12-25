@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -36,80 +37,65 @@ class MarketStatusCard extends ConsumerWidget {
     final incomplete = credential.isIncomplete;
 
     return Card(
-      child: InkWell(
-        onTap: () => _edit(context, ref),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  MarketBadge(market, size: 26),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      market.displayName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary,
-                      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                MarketBadge(market, size: 26),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    market.displayName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
                     ),
                   ),
-                  const SizedBox(width: 6),
-                  _pill(configured: configured, incomplete: incomplete),
-                  const SizedBox(width: 2),
-                  _RefreshButton(
-                    refreshing: refreshing,
-                    onPressed: onRefresh,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              _Body(
-                market: market,
-                status: status,
-                configured: configured,
-                incomplete: incomplete,
-                missingLabels: credential.missingRequiredLabels,
-                notSupported: _notSupported,
-              ),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  if (incomplete)
-                    _FooterAction(
-                      icon: Icons.edit_outlined,
-                      label: '去补全',
-                      color: AppColors.warning,
-                      onTap: () => _edit(context, ref),
-                    )
-                  else if (!configured)
-                    _FooterAction(
-                      icon: Icons.add,
-                      label: '去配置',
-                      color: AppColors.textSecondary,
-                      onTap: () => _edit(context, ref),
-                    )
-                  else
-                    _FooterAction(
-                      icon: Icons.tune,
-                      label: '修改配置',
-                      onTap: () => _edit(context, ref),
-                    ),
-                  const Spacer(),
-                  _FooterAction(
-                    icon: Icons.open_in_new,
-                    label: '后台',
-                    onTap: _openConsole,
-                  ),
-                ],
-              ),
-            ],
-          ),
+                ),
+                const SizedBox(width: 6),
+                _pill(configured: configured, incomplete: incomplete),
+                const SizedBox(width: 2),
+                _RefreshButton(
+                  refreshing: refreshing,
+                  onPressed: onRefresh,
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            _Body(
+              market: market,
+              status: status,
+              configured: configured,
+              incomplete: incomplete,
+              missingLabels: credential.missingRequiredLabels,
+              notSupported: _notSupported,
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                _FooterAction(
+                  icon: Icons.tune,
+                  label: '修改配置',
+                  color: incomplete
+                      ? AppColors.warning
+                      : AppColors.textSecondary,
+                  onTap: () => _edit(context, ref),
+                ),
+                const Spacer(),
+                _FooterAction(
+                  icon: Icons.open_in_new,
+                  label: '后台',
+                  onTap: _openConsole,
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
@@ -305,17 +291,19 @@ class _Body extends StatelessWidget {
         ),
         if ((s.updateDesc ?? '').trim().isNotEmpty) ...[
           const SizedBox(height: 5),
-          _EllipsisLine(
+          _DetailLine(
             text: '更新说明：${s.updateDesc!.trim()}',
-            tooltip: s.updateDesc!.trim(),
+            title: '更新说明',
+            content: s.updateDesc!.trim(),
             color: AppColors.textSecondary,
           ),
         ],
         if ((s.auditOpinion ?? '').trim().isNotEmpty) ...[
           const SizedBox(height: 5),
-          _EllipsisLine(
+          _DetailLine(
             text: '审核意见：${s.auditOpinion!.trim()}',
-            tooltip: s.auditOpinion!.trim(),
+            title: '审核意见',
+            content: s.auditOpinion!.trim(),
             color: AppColors.danger,
           ),
         ],
@@ -361,28 +349,79 @@ class _Body extends StatelessWidget {
   }
 }
 
-/// 单行展示，鼠标悬停通过 Tooltip 展示完整内容。
-class _EllipsisLine extends StatelessWidget {
-  const _EllipsisLine({
+/// 最多两行展示，点击弹窗展示可复制详情。
+class _DetailLine extends StatelessWidget {
+  const _DetailLine({
     required this.text,
-    required this.tooltip,
+    required this.title,
+    required this.content,
     required this.color,
   });
 
   final String text;
-  final String tooltip;
+  final String title;
+  final String content;
   final Color color;
 
   @override
   Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip,
-      waitDuration: const Duration(milliseconds: 300),
+    return InkWell(
+      borderRadius: BorderRadius.circular(4),
+      onTap: () => _showDetailDialog(context, title, content),
       child: Text(
         text,
-        maxLines: 1,
+        maxLines: 2,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: 11.5, color: color),
+        style: TextStyle(fontSize: 11.5, height: 1.4, color: color),
+      ),
+    );
+  }
+
+  Future<void> _showDetailDialog(
+    BuildContext context,
+    String title,
+    String content,
+  ) {
+    return showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: SizedBox(
+          width: 520,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 320),
+            child: SingleChildScrollView(
+              child: SelectableText(
+                content,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  height: 1.55,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton.icon(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: content));
+              if (!ctx.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('已复制'),
+                  duration: Duration(seconds: 2),
+                ),
+              );
+            },
+            icon: const Icon(Icons.copy, size: 16),
+            label: const Text('一键复制'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('关闭'),
+          ),
+        ],
       ),
     );
   }

@@ -242,6 +242,8 @@ class _ProfileSwitcher extends ConsumerWidget {
       child: PopupMenuButton<String>(
         tooltip: '切换或新增应用配置',
         offset: const Offset(0, 10),
+        position: PopupMenuPosition.under,
+        constraints: const BoxConstraints(minWidth: 280, maxWidth: 340),
         onSelected: (v) async {
           if (v == '__new__') {
             await showAddProfileDialog(context, ref);
@@ -306,6 +308,7 @@ class _ProfileSwitcher extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Flexible(
                     child: Text(
@@ -331,6 +334,7 @@ class _ProfileSwitcher extends ConsumerWidget {
               ),
               const SizedBox(height: 5),
               Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
                     '$configured / ${kAllMarkets.length} 个市场已配置',
@@ -364,7 +368,7 @@ class _SwitcherEntry extends StatelessWidget {
   Widget build(BuildContext context) {
     final hasName = profile.displayName.isNotEmpty;
     return SizedBox(
-      width: 236,
+      width: 200,
       child: Row(
         children: [
           Container(

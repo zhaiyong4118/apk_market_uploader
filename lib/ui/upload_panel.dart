@@ -574,7 +574,7 @@ class _MarketPicker extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, c) {
       const spacing = 10.0;
-      final cols = c.maxWidth >= 980 ? 5 : (c.maxWidth >= 640 ? 3 : 2);
+      final cols = (c.maxWidth / 200).floor().clamp(2, 5);
       final w = (c.maxWidth - spacing * (cols - 1)) / cols;
       return Wrap(
         spacing: spacing,

@@ -60,6 +60,9 @@ void main() {
         'updateTime': '2026-12-24 10:00:00',
       },
       'auditInfo': {'auditOpinion': '请补充截图'},
+      'languages': [
+        {'lang': 'zh-CN', 'newFeatures': '修复已知问题，提升体验'},
+      ],
     }).queryStatus();
 
     expect(status.ok, isTrue);
@@ -67,6 +70,7 @@ void main() {
     expect(status.versionName, '2.1.0');
     expect(status.versionCode, 210);
     expect(status.auditOpinion, '请补充截图');
+    expect(status.updateDesc, '修复已知问题，提升体验');
   });
 
   test('华为已上架状态映射为已上架', () async {

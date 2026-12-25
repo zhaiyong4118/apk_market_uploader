@@ -55,6 +55,7 @@ void main() {
         'status': 4,
         'saleStatus': 0,
         'unPassReason': '截图不清晰',
+        'updateDesc': '新增在线客服',
       },
     });
     final status = await _client(adapter).queryStatus();
@@ -64,6 +65,7 @@ void main() {
     expect(status.versionName, '2.1.0');
     expect(status.versionCode, 210);
     expect(status.auditOpinion, '截图不清晰');
+    expect(status.updateDesc, '新增在线客服');
 
     final data = adapter.last!.data as Map<String, dynamic>;
     expect(data['method'], 'app.query.details');

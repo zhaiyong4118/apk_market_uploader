@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:apk_market_uploader/models/apk_status.dart';
 import 'package:apk_market_uploader/models/market_credential.dart';
 import 'package:apk_market_uploader/models/market_type.dart';
 import 'package:apk_market_uploader/ui/market_status_card.dart';
@@ -61,5 +62,53 @@ void main() {
     expect(find.text('未配置'), findsOneWidget);
     expect(find.text('尚未配置该市场凭证'), findsOneWidget);
     expect(find.text('去配置'), findsOneWidget);
+  });
+
+  testWidgets('更新说明与审核意见单行展示,悬停可看全文', (tester) async {
+    const longDesc = '1.新增离线缓存功能 2.修复部分机型崩溃闪退问题 3.优化首页加载速度并精简冗余资源';
+    const longOpinion = '应用截图与当前版本不符，请重新上传包含新功能页面的截图后再次提交审核';
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+            body: SizedBox(
+              width: 300,
+              child: MarketStatusCard(
+                market: MarketType.vivo,
+                status: const ApkStatus(
+                  market: MarketType.vivo,
+                  ok: true,
+                  versionName: '2.0.0',
+                  status: ReviewStatus.rejected,
+                  auditOpinion: longOpinion,
+                  updateDesc: longDesc,
+                ),
+                credential: const MarketCredential(
+                  type: MarketType.vivo,
+                  fields: {'accessKey': 'a', 'accessSecret': 'b'},
+                ),
+                packageName: 'com.bjtxts.skyward',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final descText = tester.widget<Text>(find.textContaining('更新说明：'));
+    expect(descText.maxLines, 1);
+    expect(descText.overflow, TextOverflow.ellipsis);
+    final opinionText = tester.widget<Text>(find.textContaining('审核意见：'));
+    expect(opinionText.maxLines, 1);
+    expect(opinionText.overflow, TextOverflow.ellipsis);
+
+    final tooltips = tester
+        .widgetList<Tooltip>(find.byType(Tooltip))
+        .map((t) => t.message)
+        .toList();
+    expect(tooltips, contains(longDesc));
+    expect(tooltips, contains(longOpinion));
+    expect(find.byTooltip('刷新该市场'), findsOneWidget);
   });
 }

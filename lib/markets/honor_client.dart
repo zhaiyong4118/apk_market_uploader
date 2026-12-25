@@ -100,6 +100,7 @@ class HonorClient extends MarketClient {
       );
     }
     final map = Map<String, dynamic>.from(data);
+    final extras = await _queryDetailExtras(appId);
     return ApkStatus(
       market: type,
       ok: true,
@@ -107,11 +108,49 @@ class HonorClient extends MarketClient {
       versionCode: int.tryParse('${map['versionCode']}'),
       status: _mapAuditResult(map['auditResult']),
       auditOpinion: map['auditMessage']?.toString(),
+      updatedAt: extras.releaseTime,
       updateDesc: (map['updateDesc'] ??
               map['newFeature'] ??
-              map['releaseNote'])
+              map['releaseNote'] ??
+              extras.newFeature)
           ?.toString(),
     );
+  }
+
+  /// 当前发布版本接口不返回时间与更新说明,由 get-app-detail 补充:
+  /// publishInfo.releaseTime 为发布时间,languageInfo.newFeature 为版本特性。
+  /// 失败不影响主状态查询。
+  Future<({String? releaseTime, String? newFeature})> _queryDetailExtras(
+    int appId,
+  ) async {
+    try {
+      final resp = await dio.get<dynamic>(
+        '$_apiDomain/get-app-detail',
+        queryParameters: {'appId': appId},
+        options: await _authOptions(),
+      );
+      final data = _unwrap(resp, '查询荣耀应用详情')['data'];
+      if (data is! Map) return (releaseTime: null, newFeature: null);
+      final publish = data['publishInfo'];
+      final releaseTime = publish is Map
+          ? '${publish['releaseTime'] ?? ''}'.trim()
+          : '';
+      var newFeature = '';
+      final languages = data['languageInfo'];
+      if (languages is List) {
+        final items = languages.whereType<Map>().toList();
+        final lang =
+            items.where((e) => e['languageId'] == 'zh-CN').firstOrNull ??
+                items.firstOrNull;
+        newFeature = '${lang?['newFeature'] ?? ''}'.trim();
+      }
+      return (
+        releaseTime: releaseTime.isEmpty ? null : releaseTime,
+        newFeature: newFeature.isEmpty ? null : newFeature,
+      );
+    } catch (_) {
+      return (releaseTime: null, newFeature: null);
+    }
   }
 
   /// auditResult:0 审核中 / 1 审核通过 / 2 审核不通过 / 3 其他非审核状态 / 4 编辑中未提交。

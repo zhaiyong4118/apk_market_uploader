@@ -200,4 +200,40 @@ void main() {
     expect(find.text('配置'), findsOneWidget);
     expect(find.text('后台'), findsOneWidget);
   });
+
+  testWidgets('各市场时间展示统一为 yyyy-MM-dd HH:mm:ss', (tester) async {
+    Future<void> pump(String time) => tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              theme: buildAppTheme(),
+              home: Scaffold(
+                body: SizedBox(
+                  width: 380,
+                  child: MarketStatusCard(
+                    market: MarketType.oppo,
+                    status: ApkStatus(
+                      market: MarketType.oppo,
+                      ok: true,
+                      versionName: '1.0.0',
+                      updatedAt: time,
+                      status: ReviewStatus.published,
+                    ),
+                    credential: const MarketCredential(
+                      type: MarketType.oppo,
+                      fields: {'clientId': 'c', 'clientSecret': 's'},
+                    ),
+                    packageName: 'com.example.app',
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+    await pump('2026年12月21日 19:26:55');
+    expect(find.text('2026-12-21 19:26:55'), findsOneWidget);
+
+    await pump('2026-12-22T17:23:42+0800');
+    expect(find.text('2026-12-22 17:23:42'), findsOneWidget);
+  });
 }

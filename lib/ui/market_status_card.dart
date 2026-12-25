@@ -312,7 +312,7 @@ class _Body extends StatelessWidget {
             const SizedBox(width: 4),
             Expanded(
               child: Text(
-                s.updatedAt ?? '更新时间未知',
+                _formatTime(s.updatedAt) ?? '更新时间未知',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
@@ -558,4 +558,23 @@ class _TopAction extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 统一各市场时间展示为 `yyyy-MM-dd HH:mm:ss`(无法识别时原样返回)。
+///
+/// 覆盖:华为 `2026-12-21 11:22:53`、OPPO `2026年12月21日 19:26:55`、
+/// 荣耀 `2026-12-22T17:23:42+0800`。
+String? _formatTime(String? raw) {
+  final s = raw?.trim();
+  if (s == null || s.isEmpty) return null;
+  final iso = RegExp(r'^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})').firstMatch(s);
+  if (iso != null) return '${iso.group(1)} ${iso.group(2)}';
+  final cn = RegExp(r'^(\d{4})年(\d{1,2})月(\d{1,2})日\s*(\d{2}:\d{2}:\d{2})')
+      .firstMatch(s);
+  if (cn != null) {
+    final month = cn.group(2)!.padLeft(2, '0');
+    final day = cn.group(3)!.padLeft(2, '0');
+    return '${cn.group(1)}-$month-$day ${cn.group(4)}';
+  }
+  return s;
 }

@@ -52,7 +52,8 @@ void main() {
         predicate(
           (e) =>
               '$e'.contains('Client Id应该包含19个字符') &&
-              '$e'.contains('19位字符串'),
+              '$e'.contains('19位字符串') &&
+              '$e'.contains('当前填写 6 位'),
         ),
       ),
     );

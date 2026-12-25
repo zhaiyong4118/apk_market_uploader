@@ -24,6 +24,8 @@ class UploadPanel extends ConsumerStatefulWidget {
 }
 
 class _UploadPanelState extends ConsumerState<UploadPanel> {
+  static const _kLastApkDir = 'last_apk_dir';
+
   final TextEditingController _desc = TextEditingController();
   bool _dragging = false;
 
@@ -34,13 +36,16 @@ class _UploadPanelState extends ConsumerState<UploadPanel> {
   }
 
   Future<void> _pickFile() async {
+    final prefs = ref.read(prefsProvider);
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: const ['apk'],
       dialogTitle: '选择 APK',
+      initialDirectory: prefs.getString(_kLastApkDir),
     );
     final path = result?.files.firstOrNull?.path;
     if (path != null) {
+      await prefs.setString(_kLastApkDir, File(path).parent.path);
       await ref.read(appControllerProvider.notifier).pickApk(path);
     }
   }
@@ -80,20 +85,23 @@ class _UploadPanelState extends ConsumerState<UploadPanel> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (state.apk == null)
-              _DropZone(
-                dragging: _dragging,
-                onDragging: (v) => setState(() => _dragging = v),
-                onAccept: _acceptDrops,
-                onPick: _pickFile,
-              )
-            else
-              _ApkInfoCard(
-                apk: state.apk!,
-                profilePackage: profile?.packageName,
-                onChange: _pickFile,
-                onClear: controller.clearApk,
-              ),
+            DropTarget(
+              onDragEntered: (_) => setState(() => _dragging = true),
+              onDragExited: (_) => setState(() => _dragging = false),
+              onDragDone: (d) {
+                if (_dragging) setState(() => _dragging = false);
+                _acceptDrops(d);
+              },
+              child: state.apk == null
+                  ? _DropZone(dragging: _dragging, onPick: _pickFile)
+                  : _ApkInfoCard(
+                      apk: state.apk!,
+                      profilePackage: profile?.packageName,
+                      dragging: _dragging,
+                      onChange: _pickFile,
+                      onClear: controller.clearApk,
+                    ),
+            ),
             const SizedBox(height: 20),
             const Row(
               crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -236,76 +244,64 @@ class _UploadPanelState extends ConsumerState<UploadPanel> {
 }
 
 class _DropZone extends StatelessWidget {
-  const _DropZone({
-    required this.dragging,
-    required this.onDragging,
-    required this.onAccept,
-    required this.onPick,
-  });
+  const _DropZone({required this.dragging, required this.onPick});
 
   final bool dragging;
-  final ValueChanged<bool> onDragging;
-  final void Function(DropDoneDetails) onAccept;
   final VoidCallback onPick;
 
   @override
   Widget build(BuildContext context) {
-    return DropTarget(
-      onDragEntered: (_) => onDragging(true),
-      onDragExited: (_) => onDragging(false),
-      onDragDone: onAccept,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          hoverColor: AppColors.primarySoft.withValues(alpha: 0.55),
-          onTap: onPick,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 140),
-            height: 138,
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: dragging ? AppColors.primarySoft : AppColors.surfaceMuted,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: dragging ? AppColors.primary : AppColors.borderStrong,
-                width: dragging ? 1.6 : 1,
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        hoverColor: AppColors.primarySoft.withValues(alpha: 0.55),
+        onTap: onPick,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          height: 138,
+          width: double.infinity,
+          decoration: BoxDecoration(
+            color: dragging ? AppColors.primarySoft : AppColors.surfaceMuted,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: dragging ? AppColors.primary : AppColors.borderStrong,
+              width: dragging ? 1.6 : 1,
+            ),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(11),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Icon(
+                  dragging ? Icons.file_download_outlined : Icons.upload_file,
+                  size: 20,
+                  color: AppColors.primary,
+                ),
               ),
-            ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(11),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: Icon(
-                    dragging ? Icons.file_download_outlined : Icons.upload_file,
-                    size: 20,
-                    color: AppColors.primary,
-                  ),
+              const SizedBox(height: 10),
+              Text(
+                dragging ? '松开以载入 APK' : '拖入 APK 或点击选择文件',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textPrimary,
                 ),
-                const SizedBox(height: 10),
-                Text(
-                  dragging ? '松开以载入 APK' : '拖入 APK 或点击选择文件',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                const Text(
-                  '仅支持 .apk，本地解析包名与版本',
-                  style: TextStyle(fontSize: 11.5, color: AppColors.textTertiary),
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(height: 3),
+              const Text(
+                '仅支持 .apk，本地解析包名与版本',
+                style: TextStyle(fontSize: 11.5, color: AppColors.textTertiary),
+              ),
+            ],
           ),
         ),
       ),
@@ -317,12 +313,14 @@ class _ApkInfoCard extends StatelessWidget {
   const _ApkInfoCard({
     required this.apk,
     required this.profilePackage,
+    required this.dragging,
     required this.onChange,
     required this.onClear,
   });
 
   final ApkInfo apk;
   final String? profilePackage;
+  final bool dragging;
   final VoidCallback onChange;
   final VoidCallback onClear;
 
@@ -331,12 +329,18 @@ class _ApkInfoCard extends StatelessWidget {
     final mismatch = apk.packageName != null &&
         profilePackage != null &&
         apk.packageName != profilePackage;
-    return Container(
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 140),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.surfaceMuted,
+        color: dragging
+            ? AppColors.primarySoft.withValues(alpha: 0.45)
+            : AppColors.surfaceMuted,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(
+          color: dragging ? AppColors.primary : AppColors.border,
+          width: dragging ? 1.6 : 1,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -431,6 +435,12 @@ class _ApkInfoCard extends StatelessWidget {
               ),
             ],
           ),
+          if (dragging)
+            const _Banner(
+              color: AppColors.primary,
+              icon: Icons.file_download_outlined,
+              text: '松开以替换当前 APK',
+            ),
           if (apk.parseFailed)
             _Banner(
               color: AppColors.danger,

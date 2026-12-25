@@ -145,9 +145,9 @@ final Map<MarketType, MarketInfo> kMarkets = {
     consoleUrlBuilder: (pkg) => 'https://open.oppomobile.com/',
     guideUrl: 'https://open.oppomobile.com/new/developmentDoc/info?id=10998',
     guideSteps: [
-      '登录 OPPO 开放平台，进入「管理中心 → 我的 API」。',
-      '创建客户端/应用并关联要发布的应用（同一组密钥可被多个应用复用）。',
-      '复制平台分配的 client_id 与 client_secret。',
+      '登录 OPPO 开放平台，顶部「产品」→「我的 API」。',
+      '切换到「客户端应用」（部分账号显示为「API服务」）→ 左下角「新建应用」，并关联要发布的应用。',
+      '复制平台分配的 Client ID（19位字符串，不是应用ID/开发者ID）与 Client Secret（64位）。',
     ],
   ),
   MarketType.vivo: MarketInfo(

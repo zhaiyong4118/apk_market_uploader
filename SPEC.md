@@ -57,7 +57,7 @@ status: draft
 - Google Play 栏独立选择 AAB、填写更新说明和选择模式。仅上传会保存轨道草稿；发布可提交测试版本或正式版全量/分阶段版本，比例严格大于 0%、小于 100%。正式版提交前确认包名、文件、轨道及比例。
 - 已有草稿、进行中或暂停发布时拒绝自动覆盖；已有变更正在审核时拒绝取消原审核。提交结果不明时锁定再次发布，须先在 Console 核实并显式解除锁定；不自动重试或改为跳过审核。
 - 状态卡片展示目标轨道的原始 release 状态，不把 `completed` 等同审核通过/已上架，也不把 `inProgress` 等同审核中。缺少时间/审核结论时不编造，实际可用情况以 Play Console 为准。
-- 本地仅展示 AAB 文件名及大小，不解析 protobuf manifest 元信息；客户端校验扩展名及基础 ZIP 结构，包名与版本由 Google 校验，使用上传返回的 versionCode。该校验不等于验证签名或任意 AAB 的完整有效性。
+- 选择 AAB 后在本地解析并展示应用图标、文件名、大小、包名、versionName、versionCode；解析失败或包名与当前配置不一致时告警（不阻断）。解析基于 AAB 的 protobuf manifest 与 `base/resources.pb`，详见 §6.2。上传前仍只校验扩展名及基础 ZIP 结构，包名与版本最终由 Google 校验，轨道使用上传返回的 versionCode；该校验不等于验证签名或任意 AAB 的完整有效性。
 - API commit 可能一并送审 Console 中待审的其他变更；操作期间勿在其他客户端或 Console 修改应用。后台入口为 `https://play.google.com/console/`，接入文档为 `https://developers.google.com/android-publisher/getting_started`。
 
 ## 3. 功能需求映射
@@ -189,6 +189,7 @@ SubmitResult { ok, error }
 | RSA 公钥解析与加密(小米) | `pointycastle`(RSA/NONE/PKCS1Padding)+ `asn1lib` |
 | 压缩/解压 | `archive`(APK 解 zip、日志 zip 打包) |
 | APK 元信息解析 | **纯 Dart 自研**:`archive` 打开 APK → 解析二进制 `AndroidManifest.xml`(最小 AXML reader),详见 §6.1 |
+| AAB 元信息解析 | **纯 Dart 自研**:`archive` 打开 AAB → 解析 protobuf `base/manifest/AndroidManifest.xml` 与 `base/resources.pb`,详见 §6.1 |
 | 包格式 | 国内市场仅 APK；Google Play 独立栏仅 AAB |
 | Google Play | `googleapis` + `googleapis_auth` + `http`（官方 Dart SDK 与服务账号授权） |
 | UI | Flutter Material + 自定义主题/组件(`theme.dart`/`widgets.dart`);`pubspec.yaml` 中的 `material_ui` 未实际使用 |
@@ -206,6 +207,12 @@ SubmitResult { ok, error }
 - 文件:`services/axml_reader.dart`(StringPool + 头部 + 元素属性遍历,注意小端字节序)、`services/arsc_resolver.dart`、`services/apk_icon_extractor.dart`。
 - **兜底**:解析失败置 `parseFailed=true`,卡片提示"AndroidManifest 解析失败，请手动核对包名与版本信息";**手填编辑 UI 暂未实现**。
 - 哈希(`crypto`):`md5`(小米/vivo/OPPO 校验用)、`sha256`(华为/荣耀上传地址用),上传前对 APK 文件流式计算(编排器统一预计算一次复用)。
+
+### 6.2 AAB 解析方案
+
+- AAB 同样是 zip，但 `base/manifest/AndroidManifest.xml`、资源 XML（如 adaptive-icon）是 aapt2 的 protobuf `XmlNode`，资源表是 `base/resources.pb`（`ResourceTable` proto），与 APK 的二进制 AXML / `resources.arsc` 完全不同，因此不复用 APK 解析器。
+- 自研极简 protobuf wire-format 遍历器，仅解析包体所需字段：manifest 取 `package`、`versionCode`、`versionName`、`<application android:icon>`；`resources.pb` 按资源 ID 或名称解析图标候选文件与颜色；图标选取规则（最高密度位图、adaptive-icon 的 foreground/background，失败后按 `base/res/` 常见图标文件名兜底）与 APK 一致。
+- 文件：`services/aab_manifest_reader.dart`、`services/aab_resource_table.dart`、`services/aab_inspector.dart`；解析失败置 `parseFailed=true`（不阻断发布），本地 versionCode 仅用于核对，轨道最终使用 Play 返回的 versionCode。
 
 ---
 
@@ -249,6 +256,9 @@ lib/
     axml_reader.dart             // 二进制 AndroidManifest.xml / 资源 XML 最小解析
     arsc_resolver.dart           // resources.arsc 最小解析(资源 ID → 文件路径/颜色)
     apk_icon_extractor.dart      // 从 APK 提取 launcher 图标(含 adaptive-icon 与兜底扫描)
+    aab_inspector.dart           // AAB 包体解析(protobuf manifest + resources.pb + 图标)
+    aab_manifest_reader.dart     // protobuf wire 遍历 + AAB XmlNode/manifest 解析
+    aab_resource_table.dart      // AAB resources.pb 最小解析(资源引用 → 文件路径/颜色)
     upload_orchestrator.dart     // 并发编排:上传 -> (可选)提审,逐市场回调
     app_logger.dart              // 按日期分文件日志 + zip 导出
   providers/
@@ -357,12 +367,12 @@ abstract class MarketClient {
 6. **未实现项**:更新说明前端长度校验、APK 解析失败手填 versionName/versionCode 的 UI、同时提交多语言更新说明（Google Play 可选择一种语言）、定时上架(onlineType 固定实时上架)、vivo API 创建应用。
 7. 各市场接口路径/字段随平台迭代变化;荣耀已通过 `get-app-detail` 补充发布时间与更新说明。
 8. ~~APK 解析选型~~ **已定**:纯 Dart 自研最小 AXML 解析(见 §6.1)。
-9. **AAB** 仅由独立 Google Play 发布栏处理，不复用 APK AXML 解析器或国内市场编排器。
+9. **AAB** 仅由独立 Google Play 发布栏处理，不复用 APK AXML 解析器或国内市场编排器；其本地元信息/图标解析使用独立的 protobuf 解析器（见 §6.2）。
 
 ---
 
 ## 12. 验证边界
 
 - 测试入口为 `flutter test`；本地模拟测试及编译不等于市场线上联调，不保留历史用例数量/全绿声明作为当前验证结论。
-- 现有测试涉及市场查询映射、凭证与配置迁移、组件展示、日志文件/zip、APK 图标等；国内五市场客户端测试主要验证查询，不代表已覆盖完整上传/提审链路。Google Play 模拟 HTTP 测试覆盖 edit 查询/清理、AAB 上传、轨道草稿与全量/分阶段提交、冲突和不确定提交保护；没有验证真实账号权限、审核或线上上架。日志文件测试也不等于 HTTP 脱敏规则已获验证。
+- 现有测试涉及市场查询映射、凭证与配置迁移、组件展示、日志文件/zip、APK 图标与 AAB protobuf 解析等；国内五市场客户端测试主要验证查询，不代表已覆盖完整上传/提审链路。Google Play 模拟 HTTP 测试覆盖 edit 查询/清理、AAB 上传、轨道草稿与全量/分阶段提交、冲突和不确定提交保护；没有验证真实账号权限、审核或线上上架。日志文件测试也不等于 HTTP 脱敏规则已获验证。
 - 文档图谱以 [apk-market-architecture](architecture.md) 为架构入口，各模块记录实际边界和已知实现限制；草稿状态不代表新增产品承诺。

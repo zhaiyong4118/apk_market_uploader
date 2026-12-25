@@ -1,12 +1,12 @@
-import 'dart:io';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../markets/google_play_publisher.dart';
+import '../models/apk_info.dart';
 import '../models/apk_status.dart';
 import '../models/app_profile.dart';
 import '../models/market_type.dart';
+import '../services/aab_inspector.dart';
 import '../services/app_logger.dart';
 import 'app_controller.dart';
 
@@ -15,6 +15,7 @@ final googlePlayPublisherProvider = Provider((ref) => GooglePlayPublisher());
 final googlePlayControllerProvider = StateNotifierProvider<GooglePlayController, GooglePlayState>((ref) {
   final controller = GooglePlayController(
     publisher: ref.watch(googlePlayPublisherProvider),
+    inspector: const AabInspector(),
     prefs: ref.watch(prefsProvider),
     app: ref.read(appControllerProvider.notifier),
     profile: ref.read(appControllerProvider).selectedProfile,
@@ -28,8 +29,7 @@ final googlePlayControllerProvider = StateNotifierProvider<GooglePlayController,
 class GooglePlayState {
   const GooglePlayState({
     this.packageName,
-    this.path,
-    this.size,
+    this.aab,
     this.track = 'internal',
     this.language = 'zh-CN',
     this.fraction,
@@ -43,8 +43,9 @@ class GooglePlayState {
   });
 
   final String? packageName;
-  final String? path;
-  final int? size;
+
+  /// 已选 AAB 及其本地解析结果。
+  final ApkInfo? aab;
   final String track;
   final String language;
   final double? fraction;
@@ -56,6 +57,9 @@ class GooglePlayState {
   final bool failed;
   final bool uncertainCommit;
 
+  String? get path => aab?.filePath;
+  int? get size => aab?.size;
+
   GooglePlayReleaseOptions get options => GooglePlayReleaseOptions(
     track: track,
     language: language,
@@ -64,8 +68,7 @@ class GooglePlayState {
   );
 
   GooglePlayState copyWith({
-    String? path,
-    int? size,
+    ApkInfo? aab,
     bool clearFile = false,
     String? track,
     String? language,
@@ -82,8 +85,7 @@ class GooglePlayState {
     bool? uncertainCommit,
   }) => GooglePlayState(
     packageName: packageName,
-    path: clearFile ? null : path ?? this.path,
-    size: clearFile ? null : size ?? this.size,
+    aab: clearFile ? null : aab ?? this.aab,
     track: track ?? this.track,
     language: language ?? this.language,
     fraction: clearFraction ? null : fraction ?? this.fraction,
@@ -102,12 +104,14 @@ class GooglePlayController extends StateNotifier<GooglePlayState> {
     required this.publisher,
     required this.prefs,
     required this.app,
+    this.inspector = const AabInspector(),
     AppProfile? profile,
   }) : super(const GooglePlayState()) {
     changeProfile(profile);
   }
 
   final GooglePlayPublisher publisher;
+  final AabInspector inspector;
   final SharedPreferences prefs;
   final AppController app;
   AppProfile? _profile;
@@ -143,9 +147,9 @@ class GooglePlayController extends StateNotifier<GooglePlayState> {
       throw const GooglePlayPublisherException('Google Play 发布栏仅接收 AAB 文件');
     }
     final generation = _generation;
-    final size = await File(path).length();
+    final info = await inspector.inspect(path);
     if (!mounted || generation != _generation || state.busy) return;
-    state = state.copyWith(path: path, size: size, clearMessage: true, failed: false);
+    state = state.copyWith(aab: info, clearMessage: true, failed: false);
   }
 
   void clearFile() {

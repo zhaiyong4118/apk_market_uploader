@@ -487,7 +487,7 @@ void main() {
     expect(find.byType(GooglePlayPanel), findsOneWidget);
     final googleState = tester.state(find.byType(GooglePlayPanel));
     expect(tester.widget<UploadPanel>(find.byType(UploadPanel, skipOffstage: false)).active, isFalse);
-    final googleNotes = find.byWidgetPredicate((w) => w is TextField && w.decoration?.labelText == 'Google Play 更新说明');
+    final googleNotes = find.byKey(const ValueKey('google_play_notes'));
     await tester.ensureVisible(googleNotes);
     await tester.enterText(googleNotes, 'Google Play 更新说明内容');
     final language = find.byWidgetPredicate((w) => w is TextField && w.decoration?.labelText == '更新说明语言');
@@ -548,9 +548,10 @@ void main() {
         ),
       ),
     );
-    expect(find.text('选择 AAB'), findsOneWidget);
-    expect(find.textContaining('仅支持 AAB'), findsOneWidget);
-    expect(find.text('Google Play 更新说明'), findsOneWidget);
+    expect(find.text('拖入 AAB 或点击选择文件'), findsOneWidget);
+    expect(find.textContaining('仅支持 .aab'), findsOneWidget);
+    expect(find.text('提交到 Google Play 的版本说明，建议填写'), findsOneWidget);
+    expect(find.text('发布设置'), findsOneWidget);
     final submit = find.widgetWithText(FilledButton, '上传 AAB 并提交发布');
     expect(tester.widget<FilledButton>(submit).onPressed, isNull);
     await tester.ensureVisible(find.text('仅上传到草稿'));

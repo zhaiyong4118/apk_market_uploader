@@ -5,7 +5,6 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../models/apk_info.dart';
 import '../models/app_profile.dart';
 import '../models/market_credential.dart';
 import '../models/market_type.dart';
@@ -100,40 +99,32 @@ class _UploadPanelState extends ConsumerState<UploadPanel> {
                 _acceptDrops(d);
               },
               child: state.apk == null
-                  ? _DropZone(dragging: _dragging, onPick: _pickFile)
-                  : _ApkInfoCard(
+                  ? FileDropZone(
+                      dragging: _dragging,
+                      onPick: _pickFile,
+                      title: '拖入 APK 或点击选择文件',
+                      dragTitle: '松开以载入 APK',
+                      subtitle: '仅支持 .apk，本地解析包名与版本',
+                    )
+                  : SelectedFileCard(
                       apk: state.apk!,
                       profilePackage: profile?.packageName,
+                      kind: 'APK',
                       dragging: _dragging,
                       onChange: _pickFile,
                       onClear: controller.clearApk,
+                      dragHint: '松开以替换当前 APK',
+                      parseFailedText: 'AndroidManifest 解析失败，请手动核对包名与版本信息。',
+                      mismatchAction: '上传到当前配置的市场',
                     ),
             ),
             const SizedBox(height: 20),
-            const Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                Text(
-                  '更新说明',
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                SizedBox(width: 8),
-                Text(
-                  '提交审核时作为版本描述，建议填写',
-                  style: TextStyle(fontSize: 11.5, color: AppColors.textTertiary),
-                ),
-              ],
-            ),
+            const FieldHeading(title: '更新说明', subtitle: '提交审核时作为版本描述，建议填写'),
             const SizedBox(height: 8),
             TextField(
               controller: _desc,
-              minLines: 3,
-              maxLines: 6,
+              minLines: 4,
+              maxLines: 8,
               onChanged: controller.setUpdateDesc,
               decoration: const InputDecoration(
                 hintText: '本次版本更新内容…',
@@ -190,8 +181,10 @@ class _UploadPanelState extends ConsumerState<UploadPanel> {
             const SizedBox(height: 16),
             Row(
               children: [
-                _ModeSelector(
+                ModeSelector(
                   uploadOnly: state.uploadOnly,
+                  submitLabel: '上传并提交审核',
+                  uploadOnlyLabel: '仅上传不提审',
                   onChanged: state.uploading ? null : controller.setUploadOnly,
                 ),
                 const Spacer(),
@@ -239,302 +232,6 @@ class _UploadPanelState extends ConsumerState<UploadPanel> {
       controller.setUpdateDesc(_desc.text);
     }
     await controller.startUpload();
-  }
-}
-
-class _DropZone extends StatelessWidget {
-  const _DropZone({required this.dragging, required this.onPick});
-
-  final bool dragging;
-  final VoidCallback onPick;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        hoverColor: AppColors.primarySoft.withValues(alpha: 0.55),
-        onTap: onPick,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
-          height: 138,
-          width: double.infinity,
-          decoration: BoxDecoration(
-            color: dragging ? AppColors.primarySoft : AppColors.surfaceMuted,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: dragging ? AppColors.primary : AppColors.borderStrong,
-              width: dragging ? 1.6 : 1,
-            ),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(11),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Icon(
-                  dragging ? Icons.file_download_outlined : Icons.upload_file,
-                  size: 20,
-                  color: AppColors.primary,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                dragging ? '松开以载入 APK' : '拖入 APK 或点击选择文件',
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 3),
-              const Text(
-                '仅支持 .apk，本地解析包名与版本',
-                style: TextStyle(fontSize: 11.5, color: AppColors.textTertiary),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ApkInfoCard extends StatelessWidget {
-  const _ApkInfoCard({
-    required this.apk,
-    required this.profilePackage,
-    required this.dragging,
-    required this.onChange,
-    required this.onClear,
-  });
-
-  final ApkInfo apk;
-  final String? profilePackage;
-  final bool dragging;
-  final VoidCallback onChange;
-  final VoidCallback onClear;
-
-  @override
-  Widget build(BuildContext context) {
-    final mismatch = apk.packageName != null && profilePackage != null && apk.packageName != profilePackage;
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 140),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: dragging ? AppColors.primarySoft.withValues(alpha: 0.45) : AppColors.surfaceMuted,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: dragging ? AppColors.primary : AppColors.border,
-          width: dragging ? 1.6 : 1,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                alignment: Alignment.center,
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  color: apk.iconBackgroundColor != null ? Color(apk.iconBackgroundColor!) : AppColors.primarySoft,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: apk.iconBytes != null
-                    ? Image.memory(
-                        apk.iconBytes!,
-                        width: 36,
-                        height: 36,
-                        fit: BoxFit.contain,
-                        gaplessPlayback: true,
-                        filterQuality: FilterQuality.medium,
-                        errorBuilder: (_, _, _) => const Icon(
-                          Icons.android,
-                          size: 20,
-                          color: AppColors.primary,
-                        ),
-                      )
-                    : const Icon(
-                        Icons.android,
-                        size: 20,
-                        color: AppColors.primary,
-                      ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      apk.fileName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${apk.displaySize} · ${apk.versionName ?? '未知版本'}',
-                      style: const TextStyle(fontSize: 11.5, color: AppColors.textTertiary),
-                    ),
-                  ],
-                ),
-              ),
-              TextButton.icon(
-                onPressed: onChange,
-                icon: const Icon(Icons.swap_horiz, size: 15),
-                label: const Text('更换'),
-              ),
-              IconButton(
-                tooltip: '移除',
-                icon: const Icon(Icons.close, size: 16),
-                onPressed: onClear,
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                flex: 5,
-                child: _MetaBox(label: '包名', value: apk.packageName),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                flex: 3,
-                child: _MetaBox(label: 'versionName', value: apk.versionName),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                flex: 2,
-                child: _MetaBox(
-                  label: 'versionCode',
-                  value: apk.versionCode?.toString(),
-                ),
-              ),
-            ],
-          ),
-          if (dragging)
-            const _Banner(
-              color: AppColors.primary,
-              icon: Icons.file_download_outlined,
-              text: '松开以替换当前 APK',
-            ),
-          if (apk.parseFailed)
-            _Banner(
-              color: AppColors.danger,
-              icon: Icons.error_outline,
-              text: 'AndroidManifest 解析失败，请手动核对包名与版本信息。',
-            ),
-          if (mismatch)
-            _Banner(
-              color: AppColors.warning,
-              icon: Icons.warning_amber_rounded,
-              text: 'APK 包名（${apk.packageName}）与当前配置（$profilePackage）不一致，仍会上传到当前配置的市场。',
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MetaBox extends StatelessWidget {
-  const _MetaBox({required this.label, required this.value});
-  final String label;
-  final String? value;
-
-  @override
-  Widget build(BuildContext context) {
-    final v = (value == null || value!.isEmpty) ? '—' : value!;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(9),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(fontSize: 10.5, color: AppColors.textTertiary),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            v,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w500,
-              color: AppColors.textPrimary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Banner extends StatelessWidget {
-  const _Banner({
-    required this.color,
-    required this.icon,
-    required this.text,
-  });
-
-  final Color color;
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(top: 10),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(9),
-        border: Border.all(color: color.withValues(alpha: 0.22)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 1),
-            child: Icon(icon, size: 14, color: color),
-          ),
-          const SizedBox(width: 7),
-          Expanded(
-            child: Text(
-              text,
-              style: TextStyle(
-                fontSize: 11.5,
-                height: 1.4,
-                color: color,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }
 
@@ -718,57 +415,6 @@ class _CheckMark extends StatelessWidget {
         ),
       ),
       child: selected ? const Icon(Icons.check, size: 11, color: Colors.white) : null,
-    );
-  }
-}
-
-class _ModeSelector extends StatelessWidget {
-  const _ModeSelector({required this.uploadOnly, required this.onChanged});
-
-  final bool uploadOnly;
-  final ValueChanged<bool>? onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Opacity(
-      opacity: onChanged == null ? 0.55 : 1,
-      child: SegmentedButton<bool>(
-        segments: const [
-          ButtonSegment(value: false, label: Text('上传并提交审核')),
-          ButtonSegment(value: true, label: Text('仅上传不提审')),
-        ],
-        selected: {uploadOnly},
-        showSelectedIcon: false,
-        onSelectionChanged: onChanged == null ? null : (s) => onChanged!(s.first),
-        style: ButtonStyle(
-          visualDensity: VisualDensity.compact,
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          padding: const WidgetStatePropertyAll(
-            EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-          ),
-          textStyle: const WidgetStatePropertyAll(
-            TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
-          ),
-          side: const WidgetStatePropertyAll(
-            BorderSide(color: AppColors.border),
-          ),
-          shape: WidgetStatePropertyAll(
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          ),
-          backgroundColor: WidgetStateProperty.resolveWith((states) {
-            if (states.contains(WidgetState.disabled)) {
-              return AppColors.surfaceMuted;
-            }
-            return states.contains(WidgetState.selected) ? AppColors.primarySoft : AppColors.surface;
-          }),
-          foregroundColor: WidgetStateProperty.resolveWith((states) {
-            if (states.contains(WidgetState.selected)) {
-              return AppColors.primary;
-            }
-            return AppColors.textSecondary;
-          }),
-        ),
-      ),
     );
   }
 }

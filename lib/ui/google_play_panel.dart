@@ -8,8 +8,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/market_type.dart';
 import '../providers/app_controller.dart';
 import '../providers/google_play_controller.dart';
-import 'market_credential_dialog.dart';
 import 'theme.dart';
+import 'widgets.dart';
 
 class GooglePlayPanel extends ConsumerStatefulWidget {
   const GooglePlayPanel({super.key, this.active = true});
@@ -113,7 +113,7 @@ class _GooglePlayPanelState extends ConsumerState<GooglePlayPanel> {
           title: const Text('确认 Google Play 正式版发布'),
           content: Text(
             '包名：${current.packageName}\n'
-            '文件：${current.path?.split(Platform.pathSeparator).last}\n'
+            '文件：${current.aab?.fileName ?? current.path?.split(Platform.pathSeparator).last}\n'
             '轨道：production\n'
             '方式：${current.fraction == null ? '全量发布' : '分阶段 ${(current.fraction! * 100).toStringAsFixed(2)}%'}\n\n'
             '这会提交正式版变更，且可能一并提交 Play Console 中待送审的其他变更；审核和实际上架由 Google Play 决定。',
@@ -137,29 +137,15 @@ class _GooglePlayPanelState extends ConsumerState<GooglePlayPanel> {
     final profile = app.selectedProfile;
     final credential = profile?.credential(MarketType.googlePlay);
     final ready = credential?.isConfigured ?? false;
-    final filename = state.path?.split(Platform.pathSeparator).last;
+    final aab = state.aab;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: Form(
           key: _form,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (!ready)
-                OutlinedButton.icon(
-                  onPressed: profile == null || app.publishing
-                      ? null
-                      : () => showMarketCredentialDialog(
-                          context,
-                          ref,
-                          packageName: profile.packageName,
-                          market: MarketType.googlePlay,
-                          initial: credential?.fields ?? {},
-                        ),
-                  icon: const Icon(Icons.tune, size: 16),
-                  label: const Text('配置 Google Play 服务账号'),
-                ),
               DropTarget(
                 onDragEntered: state.busy || !widget.active ? null : (_) => setState(() => _dragging = true),
                 onDragExited: (_) => setState(() => _dragging = false),
@@ -177,47 +163,48 @@ class _GooglePlayPanelState extends ConsumerState<GooglePlayPanel> {
                           );
                         }
                       },
-                child: Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: _dragging ? AppColors.primarySoft : AppColors.surfaceMuted,
-                    border: Border.all(color: _dragging ? AppColors.primary : AppColors.borderStrong),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Column(
-                    children: [
-                      const Icon(Icons.android, color: AppColors.primary),
-                      const SizedBox(height: 8),
-                      Text(filename ?? '拖入 AAB 文件，或点击选择', textAlign: TextAlign.center),
-                      if (state.size != null) Text('${(state.size! / 1024 / 1024).toStringAsFixed(2)} MB', style: const TextStyle(color: AppColors.textSecondary)),
-                      const SizedBox(height: 4),
-                      const Text(
-                        '仅支持 AAB；版本与包名由 Google Play 校验，本地不解析元信息',
-                        style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
-                        textAlign: TextAlign.center,
+                child: aab == null
+                    ? FileDropZone(
+                        dragging: _dragging,
+                        enabled: !state.busy,
+                        onPick: _pick,
+                        title: '拖入 AAB 或点击选择文件',
+                        dragTitle: '松开以载入 AAB',
+                        subtitle: '仅支持 .aab，本地解析包名、版本与应用图标',
+                      )
+                    : SelectedFileCard(
+                        apk: aab,
+                        profilePackage: profile?.packageName,
+                        kind: 'AAB',
+                        dragging: _dragging,
+                        busy: state.busy,
+                        onChange: _pick,
+                        onClear: controller.clearFile,
+                        dragHint: '松开以替换当前 AAB',
+                        parseFailedText: 'AAB manifest 解析失败，请核对包名与版本信息；Google Play 上传时仍会重新校验。',
+                        mismatchAction: '发布到当前配置的应用',
                       ),
-                      Wrap(
-                        spacing: 8,
-                        children: [
-                          TextButton(onPressed: state.busy ? null : _pick, child: Text(filename == null ? '选择 AAB' : '更换 AAB')),
-                          if (filename != null) TextButton(onPressed: state.busy ? null : controller.clearFile, child: const Text('移除')),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
               ),
-              const SizedBox(height: 18),
-              TextFormField(
+              const SizedBox(height: 20),
+              const FieldHeading(title: '更新说明', subtitle: '提交到 Google Play 的版本说明，建议填写'),
+              const SizedBox(height: 8),
+              TextField(
+                key: const ValueKey('google_play_notes'),
                 controller: _notes,
                 enabled: !state.busy,
-                minLines: 3,
-                maxLines: 6,
-                decoration: const InputDecoration(labelText: 'Google Play 更新说明', hintText: '本次版本更新内容…'),
+                minLines: 4,
+                maxLines: 8,
+                decoration: const InputDecoration(
+                  hintText: '本次版本更新内容…',
+                  contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                ),
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 20),
+              const FieldHeading(title: '发布设置', subtitle: '选择目标轨道、说明语言与发布方式'),
+              const SizedBox(height: 10),
               DropdownButtonFormField<String>(
                 initialValue: _custom ? 'custom' : state.track,
+                isExpanded: true,
                 decoration: const InputDecoration(labelText: '目标轨道'),
                 items: [
                   for (final track in _tracks.entries) DropdownMenuItem(value: track.key, child: Text('${track.value}（${track.key}）')),
@@ -265,9 +252,10 @@ class _GooglePlayPanelState extends ConsumerState<GooglePlayPanel> {
                 onChanged: (value) => controller.configure(language: value),
               ),
               if (state.track == 'production') ...[
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 DropdownButtonFormField<bool>(
                   initialValue: state.fraction != null,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: '正式版发布方式'),
                   items: const [
                     DropdownMenuItem(value: false, child: Text('全量发布')),
@@ -294,33 +282,41 @@ class _GooglePlayPanelState extends ConsumerState<GooglePlayPanel> {
                   ),
                 ],
               ],
-              const SizedBox(height: 18),
-              SegmentedButton<bool>(
-                segments: const [
-                  ButtonSegment(value: false, label: Text('上传并提交发布')),
-                  ButtonSegment(value: true, label: Text('仅上传到草稿')),
-                ],
-                selected: {state.uploadOnly},
-                onSelectionChanged: state.busy ? null : (values) => controller.configure(uploadOnly: values.single),
-              ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
               const Text(
                 '已有草稿或进行中发布时不自动覆盖。提交可能一并送审 Console 中待审的其他变更；操作期间勿在其他客户端或 Console 修改应用。API 成功不代表审核通过或已上架。',
                 style: TextStyle(fontSize: 11.5, height: 1.5, color: AppColors.textSecondary),
               ),
               const SizedBox(height: 14),
-              FilledButton.icon(
-                onPressed: ready && state.path != null && !state.busy && !_preparing && !state.refreshing && !state.uncertainCommit ? _publish : null,
-                icon: state.busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.cloud_upload_outlined, size: 18),
-                label: Text(
-                  state.busy
-                      ? '正在上传/提交…'
-                      : state.refreshing
-                      ? '正在查询目标轨道…'
-                      : state.uploadOnly
-                      ? '上传 AAB 并保存草稿'
-                      : '上传 AAB 并提交发布',
-                ),
+              Row(
+                children: [
+                  ModeSelector(
+                    uploadOnly: state.uploadOnly,
+                    submitLabel: '上传并提交发布',
+                    uploadOnlyLabel: '仅上传到草稿',
+                    onChanged: state.busy ? null : (v) => controller.configure(uploadOnly: v),
+                  ),
+                  const Spacer(),
+                  FilledButton.icon(
+                    onPressed: ready && state.path != null && !state.busy && !_preparing && !state.refreshing && !state.uncertainCommit ? _publish : null,
+                    icon: state.busy
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          )
+                        : const Icon(Icons.send_rounded, size: 15),
+                    label: Text(
+                      state.busy
+                          ? '正在上传/提交…'
+                          : state.refreshing
+                          ? '正在查询目标轨道…'
+                          : state.uploadOnly
+                          ? '上传 AAB 并保存草稿'
+                          : '上传 AAB 并提交发布',
+                    ),
+                  ),
+                ],
               ),
               if (state.message != null)
                 Padding(

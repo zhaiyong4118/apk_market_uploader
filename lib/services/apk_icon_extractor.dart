@@ -66,7 +66,7 @@ class ApkIconExtractor {
     }
 
     // 1. 优先取位图候选(按最高密度)。
-    final raster = _pickRaster(direct);
+    final raster = pickRasterResource(direct);
     if (raster != null) {
       final bytes = _readValidImage(archive, raster.path);
       if (bytes != null) return ApkIcon(bytes: bytes);
@@ -107,7 +107,7 @@ class ApkIconExtractor {
     Uint8List? fgBytes;
     if (fg.isReference) {
       final candidates = arsc.resolvePaths(fg.data);
-      final best = _pickRaster(candidates);
+      final best = pickRasterResource(candidates);
       if (best != null) fgBytes = _readValidImage(archive, best.path);
     } else if (fg.string != null) {
       fgBytes = _readValidImage(archive, fg.string!);
@@ -121,31 +121,9 @@ class ApkIconExtractor {
     return ApkIcon(bytes: fgBytes, backgroundColor: bgColor);
   }
 
-  /// 按密度从高到低选位图路径(忽略 XML 与 anydpi)。
-  ResolvedResource? _pickRaster(List<ResolvedResource> candidates) {
-    ResolvedResource? best;
-    for (final c in candidates) {
-      final lower = c.path.toLowerCase();
-      if (!(lower.endsWith('.png') ||
-          lower.endsWith('.webp') ||
-          lower.endsWith('.jpg') ||
-          lower.endsWith('.jpeg'))) {
-        continue;
-      }
-      // anydpi(0xfffe) 通常是 XML 的占位密度,不参与位图选择。
-      final density = c.density == 0xfffe ? 0 : c.density;
-      if (best == null || density > _densityOf(best)) {
-        best = ResolvedResource(path: c.path, density: density);
-      }
-    }
-    return best;
-  }
-
-  int _densityOf(ResolvedResource r) => r.density == 0xfffe ? 0 : r.density;
-
   Uint8List? _readValidImage(Archive archive, String path) {
     final bytes = _entryBytes(archive, path);
-    if (bytes == null || !_isImage(bytes)) return null;
+    if (bytes == null || !isImageBytes(bytes)) return null;
     return bytes;
   }
 
@@ -171,7 +149,7 @@ class ApkIconExtractor {
     }
     if (best == null) return null;
     final bytes = _bytesOf(best);
-    if (bytes == null || !_isImage(bytes)) return null;
+    if (bytes == null || !isImageBytes(bytes)) return null;
     return bytes;
   }
 
@@ -192,27 +170,51 @@ class ApkIconExtractor {
     return null;
   }
 
-  bool _isImage(Uint8List b) {
-    if (b.length < 12) return false;
-    // PNG
-    if (b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47) {
-      return true;
+}
+
+/// 按密度从高到低选位图路径(忽略 XML 与 anydpi)。
+ResolvedResource? pickRasterResource(List<ResolvedResource> candidates) {
+  ResolvedResource? best;
+  var bestDensity = -1;
+  for (final c in candidates) {
+    final lower = c.path.toLowerCase();
+    if (!(lower.endsWith('.png') ||
+        lower.endsWith('.webp') ||
+        lower.endsWith('.jpg') ||
+        lower.endsWith('.jpeg'))) {
+      continue;
     }
-    // JPEG
-    if (b[0] == 0xFF && b[1] == 0xD8) return true;
-    // WebP (RIFF....WEBP)
-    if (b[0] == 0x52 &&
-        b[1] == 0x49 &&
-        b[2] == 0x46 &&
-        b[3] == 0x46 &&
-        b[8] == 0x57 &&
-        b[9] == 0x45 &&
-        b[10] == 0x42 &&
-        b[11] == 0x50) {
-      return true;
+    // anydpi(0xfffe) 通常是 XML 的占位密度,不参与位图选择。
+    final density = c.density == 0xfffe ? 0 : c.density;
+    if (best == null || density > bestDensity) {
+      best = ResolvedResource(path: c.path, density: density);
+      bestDensity = density;
     }
-    // GIF
-    if (b[0] == 0x47 && b[1] == 0x49 && b[2] == 0x46) return true;
-    return false;
   }
+  return best;
+}
+
+/// 判断字节是否为 PNG/JPEG/WebP/GIF 图片。
+bool isImageBytes(Uint8List b) {
+  if (b.length < 12) return false;
+  // PNG
+  if (b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47) {
+    return true;
+  }
+  // JPEG
+  if (b[0] == 0xFF && b[1] == 0xD8) return true;
+  // WebP (RIFF....WEBP)
+  if (b[0] == 0x52 &&
+      b[1] == 0x49 &&
+      b[2] == 0x46 &&
+      b[3] == 0x46 &&
+      b[8] == 0x57 &&
+      b[9] == 0x45 &&
+      b[10] == 0x42 &&
+      b[11] == 0x50) {
+    return true;
+  }
+  // GIF
+  if (b[0] == 0x47 && b[1] == 0x49 && b[2] == 0x46) return true;
+  return false;
 }

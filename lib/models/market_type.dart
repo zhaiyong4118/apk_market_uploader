@@ -142,7 +142,7 @@ final Map<MarketType, MarketInfo> kMarkets = {
         key: 'clientId',
         label: 'Client ID',
         required: true,
-        hint: '19位字符串（产品 → 我的API → 客户端应用）',
+        hint: '19位字符串（弹窗左下角「新建应用」创建 API 客户端后分配）',
       ),
       CredentialFieldSpec(
           key: 'clientSecret', label: 'Client Secret', secret: true),
@@ -151,8 +151,9 @@ final Map<MarketType, MarketInfo> kMarkets = {
     guideUrl: 'https://open.oppomobile.com/new/developmentDoc/info?id=10998',
     guideSteps: [
       '用主账号（非子账号）登录 OPPO 开放平台 → 管理中心 → 顶部「产品」→「我的 API」。',
-      '切到「客户端应用」（部分账号显示为「API服务」）→ 点开后左下角「新建应用」，关联要发布的应用。',
-      '在客户端应用列表/编辑框里复制「客户端ID」（19位字符串，不是应用ID/AppID/开发者ID）与「密钥」（64位）。',
+      '在「客户端应用」（部分账号显示为「API 服务」）弹出「选择应用」窗口，点左下角「新建应用」。',
+      '这里新建的是 API 客户端（可关联已有应用），不是再建商店应用；列表中已有应用那一行的 id/密钥是应用 AppID/应用密钥，不是 API 凭证。',
+      '创建成功后平台会分配 Client ID（19位字符串）与 Client Secret（64位），复制填入。',
     ],
   ),
   MarketType.vivo: MarketInfo(

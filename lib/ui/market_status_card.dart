@@ -336,7 +336,9 @@ class _Body extends StatelessWidget {
             text: '审核意见：${s.auditOpinion!.trim()}',
             title: '审核意见',
             content: s.auditOpinion!.trim(),
-            color: AppColors.danger,
+            color: s.status == ReviewStatus.rejected
+                ? AppColors.danger
+                : AppColors.textSecondary,
           ),
         ],
       ],

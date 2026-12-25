@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -74,6 +77,28 @@ void main() {
     await tester.pump();
 
     expect(find.textContaining('公钥格式无法识别'), findsOneWidget);
+  });
+
+  testWidgets('Google Play 配置弹窗包含服务账号指引与导入后邮箱提示', (tester) async {
+    await tester.pumpWidget(_host(MarketType.googlePlay));
+
+    await tester.tap(find.text('打开配置'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('导入服务账号 JSON'), findsOneWidget);
+    expect(find.textContaining('Google Play Android Developer API'), findsWidgets);
+    expect(find.textContaining('用户和权限'), findsWidgets);
+    expect(find.textContaining('权限不足'), findsWidgets);
+
+    final pem = File('test/fixtures/priv.pem').readAsStringSync();
+    final json = jsonEncode({
+      'type': 'service_account',
+      'client_email': 'play-publisher@example.iam.gserviceaccount.com',
+      'private_key': pem,
+    });
+    await tester.enterText(find.byType(TextFormField), json);
+    await tester.pump();
+    expect(find.textContaining('服务账号邮箱：play-publisher@example.iam.gserviceaccount.com'), findsOneWidget);
   });
 
   testWidgets('小米账号填写手机号时保存前校验提示邮箱', (tester) async {

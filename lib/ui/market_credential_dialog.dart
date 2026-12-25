@@ -228,12 +228,14 @@ class _MarketCredentialDialogState extends ConsumerState<_MarketCredentialDialog
                         ),
                       ),
                       const SizedBox(height: 14),
-                      if (_m == MarketType.googlePlay)
+                      if (_m == MarketType.googlePlay) ...[
                         TextButton.icon(
                           onPressed: _saving ? null : _pickServiceAccount,
                           icon: const Icon(Icons.file_open_outlined, size: 16),
                           label: const Text('导入服务账号 JSON'),
                         ),
+                        _serviceAccountHint(),
+                      ],
                       for (final f in info.fields) _fieldInput(f),
                       _guideSection(info),
                     ],
@@ -420,6 +422,32 @@ class _MarketCredentialDialogState extends ConsumerState<_MarketCredentialDialog
     } catch (_) {
       _snack('无法导入，请选择有效的 Google 服务账号 JSON 密钥文件');
     }
+  }
+
+  /// 从已填写的服务账号 JSON 中提取 client_email，便于到 Play Console 授权。
+  Widget _serviceAccountHint() {
+    final raw = _ctrls['serviceAccountJson']?.text.trim() ?? '';
+    if (raw.isEmpty) return const SizedBox.shrink();
+    String? email;
+    try {
+      email = GooglePlayPublisher.validateServiceAccountJson(raw).email;
+    } catch (_) {
+      return const SizedBox.shrink();
+    }
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        color: AppColors.primarySoft.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.25)),
+      ),
+      child: Text(
+        '服务账号邮箱：$email\n需在 Play Console「用户和权限」邀请此邮箱并授予对应应用的发布权限，否则查询/上传会报「权限不足」。',
+        style: const TextStyle(fontSize: 11.5, height: 1.45, color: AppColors.textSecondary),
+      ),
+    );
   }
 
   Future<void> _openUrl(String url) async {

@@ -25,15 +25,12 @@ http.Response _json(Object body, [int status = 200]) => http.Response(
   headers: {'content-type': 'application/json'},
 );
 
-http.Response _error(int status) => _json({
-  'error': {'code': status, 'message': 'SECRET_SERVER_DETAIL'},
-}, status);
-
 class _Server {
   final requests = <http.Request>[];
   List<Map<String, Object?>> releases = [];
   int? failStatus;
   String? failStep;
+  String failMessage = 'SECRET_SERVER_DETAIL';
   bool loseCommitResponse = false;
   int? versionCode = 765;
   Map<String, dynamic>? updated;
@@ -53,7 +50,11 @@ class _Server {
     if (step == 'commit' && loseCommitResponse) {
       throw http.ClientException('SECRET_TRANSPORT_DETAIL');
     }
-    if (step == failStep) return _error(failStatus ?? 500);
+    if (step == failStep) {
+      return _json({
+        'error': {'code': failStatus ?? 500, 'message': failMessage},
+      }, failStatus ?? 500);
+    }
     switch (step) {
       case 'insert':
         return _json({'id': 'edit-1'});
@@ -270,6 +271,24 @@ void main() {
     await expectLater(query(server), throwsA(isA<GooglePlayPublisherException>().having((e) => e.message, 'safe permission hint', contains('权限'))));
     expect(server.methods, ['POST', 'GET', 'DELETE']);
     expect(server.client.closed, isTrue);
+  });
+
+  test('403 server detail selects targeted hint without leaking raw detail', () async {
+    final unlinked = _Server()
+      ..failStep = 'get'
+      ..failStatus = 403
+      ..failMessage = 'The project id used to call the Google Play Developer API has not been linked in the Google Play Developer console.';
+    await expectLater(query(unlinked), throwsA(isA<GooglePlayPublisherException>().having((e) => e.message, 'unlinked hint', contains('项目未关联'))));
+    final denied = _Server()
+      ..failStep = 'get'
+      ..failStatus = 403
+      ..failMessage = 'The caller does not have permission';
+    await expectLater(query(denied), throwsA(isA<GooglePlayPublisherException>().having((e) => e.message, 'denied hint', contains('client_email'))));
+    final noApp = _Server()
+      ..failStep = 'get'
+      ..failStatus = 403
+      ..failMessage = 'This user does not have access to the app';
+    await expectLater(query(noApp), throwsA(isA<GooglePlayPublisherException>().having((e) => e.message, 'app hint', contains('未授权该应用'))));
   });
 
   test('missing upload version code aborts before track update', () async {

@@ -280,7 +280,7 @@ class GooglePlayPublisher {
       final message = switch (error.status) {
         400 => 'Google Play 拒绝请求，请检查 AAB、轨道和应用资料，并在 Play Console 核实发布要求。',
         401 => 'Google Play 授权失败，请检查服务账号凭据。',
-        403 => 'Google Play 权限不足，请检查 Android Publisher API 和 Play Console 服务账号权限。',
+        403 => _forbiddenMessage(error),
         404 => 'Google Play 未找到应用或目标轨道，请先在 Play Console 创建应用并核对包名和轨道。',
         409 => 'Google Play 编辑冲突，请先在 Play Console 核实当前发布。',
         429 => 'Google Play 请求过于频繁，请稍后核实状态再操作。',
@@ -289,5 +289,23 @@ class GooglePlayPublisher {
       return GooglePlayPublisherException(message);
     }
     return const GooglePlayPublisherException('Google Play 授权、网络或文件操作失败，请检查凭据、网络和文件后重试。');
+  }
+
+  /// 按 Google 返回的错误摘要细化 403 排查方向，不直接展示原始响应。
+  static String _forbiddenMessage(play.DetailedApiRequestError error) {
+    final details = [
+      error.message ?? '',
+      ...error.errors.map((e) => '${e.reason ?? ''} ${e.message ?? ''}'),
+    ].join(' ').toLowerCase();
+    if (details.contains('not been linked') || details.contains('not linked') || details.contains('projectnotlinked')) {
+      return 'Google Play 权限不足（Google Cloud 项目未关联）：请到 Play Console「设置 → API 访问权限」关联启用 Google Play Android Developer API 的同一个项目。';
+    }
+    if (details.contains('access to the app')) {
+      return 'Google Play 权限不足（未授权该应用）：请在 Play Console「用户和权限」中为服务账号勾选对应应用的「查看应用信息」及管理/发布权限。';
+    }
+    if (details.contains('permission') || details.contains('forbidden') || details.contains('not been granted')) {
+      return 'Google Play 权限不足：Play Console 未找到该服务账号或未授予应用权限。请核对邀请邮箱与 JSON 中的 client_email 一致，并确认该条目「应用权限」已选择目标应用且包含管理/发布权限。';
+    }
+    return 'Google Play 权限不足：请确认已在 Play Console「用户和权限」邀请服务账号邮箱并授权对应应用，且启用 Google Play Android Developer API 的 Google Cloud 项目与 Play Console「API 访问权限」关联的是同一项目。';
   }
 }

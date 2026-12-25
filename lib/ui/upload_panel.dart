@@ -347,12 +347,32 @@ class _ApkInfoCard extends StatelessWidget {
                 width: 36,
                 height: 36,
                 alignment: Alignment.center,
+                clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
-                  color: AppColors.primarySoft,
+                  color: apk.iconBackgroundColor != null
+                      ? Color(apk.iconBackgroundColor!)
+                      : AppColors.primarySoft,
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(Icons.android,
-                    size: 20, color: AppColors.primary),
+                child: apk.iconBytes != null
+                    ? Image.memory(
+                        apk.iconBytes!,
+                        width: 36,
+                        height: 36,
+                        fit: BoxFit.contain,
+                        gaplessPlayback: true,
+                        filterQuality: FilterQuality.medium,
+                        errorBuilder: (_, _, _) => const Icon(
+                          Icons.android,
+                          size: 20,
+                          color: AppColors.primary,
+                        ),
+                      )
+                    : const Icon(
+                        Icons.android,
+                        size: 20,
+                        color: AppColors.primary,
+                      ),
               ),
               const SizedBox(width: 12),
               Expanded(

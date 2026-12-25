@@ -72,7 +72,7 @@
 
 ### c. 上传并审核
 - 拖拽 APK 文件到窗口指定区域(也支持点击选择);支持 `.apk`,不支持 AAB。
-- 解析并展示:文件名、大小、versionName、versionCode、包名;解析失败或包名与当前配置不一致时给出告警(不阻断上传)。
+- 解析并展示:图标、文件名、大小、versionName、versionCode、包名;解析失败或包名与当前配置不一致时给出告警(不阻断上传)。
 - 更新说明输入框(选填,多行,不限制长度,由各市场接口校验)。
 - 市场多选:仅凭证齐全且符合当前模式的市场可选;提供「全选」「反选」;默认勾选全部已配置市场(仅上传模式过滤小米)。
 - 模式切换「上传并提交审核 / 仅上传不提审」(记住上次选择);点击主按钮并发执行各市场流程,逐市场展示上传/提交进度与最终结果,完成后自动刷新状态。
@@ -127,7 +127,8 @@ MarketType { huawei, xiaomi, oppo, vivo, honor }
 
 ApkInfo { filePath, fileName, size,
           packageName, versionCode, versionName,
-          md5, sha256, parseFailed }
+          md5, sha256, parseFailed,
+          iconBytes, iconBackgroundColor }
 
 ApkStatus { market, ok, versionName, versionCode,
             status: ReviewStatus?, updatedAt, auditOpinion,
@@ -181,8 +182,9 @@ SubmitResult { ok, error }
   - `package`(字符串池 index)
   - `android:versionCode`(`TYPE_INT_DEC` 内联 4 字节)
   - `android:versionName`(字符串池 index)
-- 这三项均为 manifest 根标签内联值,**无需解析 `resources.arsc`**,实现有界可靠。
-- 文件:`services/axml_reader.dart`(StringPool + 头部 + 根节点属性遍历,注意小端字节序)。
+- **图标解析**:`axml_reader` 兼取 `<application android:icon>` 引用 → `arsc_resolver` 解析 `resources.arsc` 得到各配置下的文件路径 → 取最高密度位图(PNG/WebP/JPEG,支持 adaptive-icon XML 取 foreground 与 background 色);解析失败时回退按常见图标文件名(`ic_launcher` 等)扫描,仍失败则不展示图标(保留默认占位)。
+- 这三项均为 manifest 根标签内联值,元信息解析本身无需 `resources.arsc`,仅图标解析依赖资源表,实现有界可靠。
+- 文件:`services/axml_reader.dart`(StringPool + 头部 + 元素属性遍历,注意小端字节序)、`services/arsc_resolver.dart`、`services/apk_icon_extractor.dart`。
 - **兜底**:解析失败置 `parseFailed=true`,卡片提示"AndroidManifest 解析失败，请手动核对包名与版本信息";**手填编辑 UI 暂未实现**。
 - 哈希(`crypto`):`md5`(小米/vivo/OPPO 校验用)、`sha256`(华为/荣耀上传地址用),上传前对 APK 文件流式计算(编排器统一预计算一次复用)。
 
@@ -221,8 +223,10 @@ lib/
       xiaomi_signer.dart         // SIG 生成、公钥/证书解析规范化、分段 RSA 加密
       vivo_signer.dart           // HMAC-SHA256 签名
   services/
-    apk_inspector.dart           // 解析包体(archive + 自研 AXML)+ 摘要计算
-    axml_reader.dart             // 二进制 AndroidManifest.xml 最小解析
+    apk_inspector.dart           // 解析包体(archive + 自研 AXML + 图标)+ 摘要计算
+    axml_reader.dart             // 二进制 AndroidManifest.xml / 资源 XML 最小解析
+    arsc_resolver.dart           // resources.arsc 最小解析(资源 ID → 文件路径/颜色)
+    apk_icon_extractor.dart      // 从 APK 提取 launcher 图标(含 adaptive-icon 与兜底扫描)
     upload_orchestrator.dart     // 并发编排:上传 -> (可选)提审,逐市场回调
     app_logger.dart              // 按日期分文件日志 + zip 导出
   providers/
@@ -236,7 +240,7 @@ lib/
     profile_transfer_actions.dart// 标题栏 导入/导出 配置
     log_export_action.dart       // 标题栏 日志 导出
     theme.dart / widgets.dart    // 颜色/主题/通用组件
-test/                            // 51 个单测/组件测(见 §12)
+test/                            // 55 个单测/组件测(见 §12)
 ```
 
 ### 7.1 MarketClient 抽象
@@ -299,7 +303,7 @@ abstract class MarketClient {
   - **卡片**:顶部市场标识 + 名称 + 右上角「配置」「后台」「刷新」;内容区显示状态 pill 与详情:
     - 已配置且查询成功:首行当前版本 + 状态 pill(右对齐);第二行更新时间;其下可附更新说明、审核意见(两行截断,点击弹窗复制);
     - 未配置/待完善/待刷新/查询失败各展示对应提示,错误可点击弹窗复制。
-  - **右栏**:「发布 APK」标题;拖拽/点击选择 APK 区域;APK 信息卡(文件名/大小/版本、包名/versionName/versionCode、解析失败与包名不一致告警、更换/移除);更新说明输入框;发布市场选择(全选/反选,凭证不全置灰,仅上传模式下小米置灰并提示);模式切换(上传并提交审核 / 仅上传不提审)与主操作按钮;上传进度区(逐市场状态与错误)。
+  - **右栏**:「发布 APK」标题;拖拽/点击选择 APK 区域;APK 信息卡(解析出的应用图标(无则默认图标)/文件名/大小/版本、包名/versionName/versionCode、解析失败与包名不一致告警、更换/移除);更新说明输入框;发布市场选择(全选/反选,凭证不全置灰,仅上传模式下小米置灰并提示);模式切换(上传并提交审核 / 仅上传不提审)与主操作按钮;上传进度区(逐市场状态与错误)。
 - **配置弹窗**:按市场动态渲染字段表单;敏感字段掩码与显隐切换;小米公钥支持拖入文件;底部含官方文档按钮、凭证获取步骤、避坑提示。
 
 ---
@@ -334,5 +338,5 @@ abstract class MarketClient {
 ## 12. 当前状态与验证
 
 - 已实现:配置管理(基于凭证完整性的可用性判定 + 导入导出 + 指引内嵌)、五市场状态查询、拖拽上传与并发编排、仅上传模式、日志记录与导出。
-- 自动化测试:`flutter test`,当前 51 个用例全部通过;覆盖各市场客户端请求/签名/状态映射(华为/小米/OPPO/vivo/荣耀)、小米公钥规范化与分段 RSA 加解密、状态卡片布局与时间格式、凭证弹窗校验与指引、配置导入导出、日志落盘与 zip 导出、APK 解析。
+- 自动化测试:`flutter test`,当前 55 个用例全部通过;覆盖各市场客户端请求/签名/状态映射(华为/小米/OPPO/vivo/荣耀)、小米公钥规范化与分段 RSA 加解密、状态卡片布局与时间格式、凭证弹窗校验与指引、配置导入导出、日志落盘与 zip 导出、APK 解析、APK 图标提取(resources.arsc 资源解析与文件名兜底)。
 - 后续候选项(未排期):小米/vivo 更新时间替代来源(若官方新增接口)、APK 解析失败手填 UI、更新说明长度校验、多语言/定时上架、正式签名后恢复 Keychain 存储。

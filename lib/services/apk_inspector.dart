@@ -5,11 +5,12 @@ import 'package:archive/archive_io.dart';
 import 'package:crypto/crypto.dart';
 
 import '../models/apk_info.dart';
+import 'apk_icon_extractor.dart';
 import 'axml_reader.dart';
 
-/// APK 包体检查:解析元信息 + 计算摘要。
+/// APK 包体检查:解析元信息 + 应用图标 + 计算摘要。
 class ApkInspector {
-  /// 打开 APK(zip),解析 AndroidManifest.xml,返回基础信息。
+  /// 打开 APK(zip),解析 AndroidManifest.xml 与 launcher 图标,返回基础信息。
   ///
   /// 解析失败不抛异常,置 [ApkInfo.parseFailed]=true 交由 UI 手填兜底。
   Future<ApkInfo> inspect(String path) async {
@@ -19,6 +20,8 @@ class ApkInspector {
     String? packageName;
     String? versionName;
     int? versionCode;
+    Uint8List? iconBytes;
+    int? iconBackgroundColor;
     var parseFailed = false;
     try {
       final manifestBytes = _readAndroidManifest(path);
@@ -26,6 +29,17 @@ class ApkInspector {
       packageName = parsed.packageName;
       versionName = parsed.versionName;
       versionCode = parsed.versionCode;
+      try {
+        final icon = await const ApkIconExtractor().extract(
+          path,
+          iconRef: parsed.iconRef,
+          iconPath: parsed.iconPath,
+        );
+        iconBytes = icon?.bytes;
+        iconBackgroundColor = icon?.backgroundColor;
+      } catch (_) {
+        // 图标解析失败不影响主流程
+      }
     } catch (_) {
       parseFailed = true;
     }
@@ -37,6 +51,8 @@ class ApkInspector {
       versionName: versionName,
       versionCode: versionCode,
       parseFailed: parseFailed,
+      iconBytes: iconBytes,
+      iconBackgroundColor: iconBackgroundColor,
     );
   }
 

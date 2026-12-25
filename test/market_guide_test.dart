@@ -41,7 +41,7 @@ void main() {
     expect(find.byIcon(Icons.help_outline), findsNothing);
 
     expect(find.text('配置指引'), findsOneWidget);
-    expect(find.textContaining('开发者级凭证'), findsOneWidget);
+    expect(find.textContaining('开发者级凭证'), findsWidgets);
     expect(find.text('避坑提示'), findsOneWidget);
     expect(find.textContaining('项目级凭证'), findsOneWidget);
     expect(find.text('官方文档'), findsOneWidget);

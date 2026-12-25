@@ -742,66 +742,44 @@ class _ModeSelector extends StatelessWidget {
   Widget build(BuildContext context) {
     return Opacity(
       opacity: onChanged == null ? 0.55 : 1,
-      child: Container(
-        padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(
-          color: AppColors.surfaceMuted,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _segment(
-              label: '上传并提交审核',
-              selected: !uploadOnly,
-              onTap: onChanged == null ? null : () => onChanged!(false),
-            ),
-            _segment(
-              label: '仅上传不提审',
-              selected: uploadOnly,
-              onTap: onChanged == null ? null : () => onChanged!(true),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _segment({
-    required String label,
-    required bool selected,
-    required VoidCallback? onTap,
-  }) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(8),
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.surface : Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: selected ? AppColors.border : Colors.transparent,
+      child: SegmentedButton<bool>(
+        segments: const [
+          ButtonSegment(value: false, label: Text('上传并提交审核')),
+          ButtonSegment(value: true, label: Text('仅上传不提审')),
+        ],
+        selected: {uploadOnly},
+        showSelectedIcon: false,
+        onSelectionChanged:
+            onChanged == null ? null : (s) => onChanged!(s.first),
+        style: ButtonStyle(
+          visualDensity: VisualDensity.compact,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          padding: const WidgetStatePropertyAll(
+            EdgeInsets.symmetric(horizontal: 14, vertical: 9),
           ),
-          boxShadow: selected
-              ? const [
-                  BoxShadow(
-                    color: Color(0x0F000000),
-                    blurRadius: 4,
-                    offset: Offset(0, 1),
-                  ),
-                ]
-              : null,
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-            color: selected ? AppColors.textPrimary : AppColors.textSecondary,
+          textStyle: const WidgetStatePropertyAll(
+            TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
           ),
+          side: const WidgetStatePropertyAll(
+            BorderSide(color: AppColors.border),
+          ),
+          shape: WidgetStatePropertyAll(
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+          backgroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return AppColors.surfaceMuted;
+            }
+            return states.contains(WidgetState.selected)
+                ? AppColors.primarySoft
+                : AppColors.surface;
+          }),
+          foregroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) {
+              return AppColors.primary;
+            }
+            return AppColors.textSecondary;
+          }),
         ),
       ),
     );

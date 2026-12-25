@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../models/market_credential.dart';
 import '../models/market_type.dart';
 import '../providers/app_controller.dart';
-import 'market_guide_dialog.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -176,15 +176,6 @@ class _MarketCredentialDialogState
                     const SizedBox(width: 8),
                     statusPill,
                     IconButton(
-                      tooltip: '配置指引',
-                      icon: const Icon(
-                        Icons.help_outline,
-                        size: 17,
-                        color: AppColors.textTertiary,
-                      ),
-                      onPressed: () => showMarketGuideDialog(context, _m),
-                    ),
-                    IconButton(
                       tooltip: '关闭',
                       icon: const Icon(Icons.close, size: 18),
                       onPressed: () => Navigator.pop(context),
@@ -220,6 +211,7 @@ class _MarketCredentialDialogState
                       ),
                       const SizedBox(height: 14),
                       for (final f in info.fields) _fieldInput(f),
+                      _guideSection(info),
                     ],
                   ),
                 ),
@@ -248,6 +240,154 @@ class _MarketCredentialDialogState
         ),
       ),
     );
+  }
+
+  Widget _guideSection(MarketInfo info) {
+    if (info.guideSteps.isEmpty && info.guidePitfalls.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Divider(height: 20),
+        Row(
+          children: [
+            const Text(
+              '配置指引',
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const Spacer(),
+            if (info.guideUrl.isNotEmpty)
+              TextButton.icon(
+                onPressed: () => _openUrl(info.guideUrl),
+                icon: const Icon(Icons.open_in_new, size: 14),
+                label: const Text('官方文档', style: TextStyle(fontSize: 11.5)),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: const Size(0, 28),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.compact,
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        for (var i = 0; i < info.guideSteps.length; i++)
+          _stepRow(i + 1, info.guideSteps[i]),
+        if (info.guidePitfalls.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+            decoration: BoxDecoration(
+              color: AppColors.warning.withValues(alpha: 0.07),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: AppColors.warning.withValues(alpha: 0.3)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Row(
+                  children: [
+                    Icon(Icons.warning_amber_rounded,
+                        size: 14, color: AppColors.warning),
+                    SizedBox(width: 5),
+                    Text(
+                      '避坑提示',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.warning,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                for (final p in info.guidePitfalls)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 5),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Padding(
+                          padding: EdgeInsets.only(top: 1),
+                          child: Text('•',
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  height: 1.5,
+                                  color: AppColors.warning)),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            p,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              height: 1.5,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _stepRow(int n, String text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 18,
+            height: 18,
+            margin: const EdgeInsets.only(top: 1),
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(
+              color: AppColors.primarySoft,
+              shape: BoxShape.circle,
+            ),
+            child: Text(
+              '$n',
+              style: const TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.primary,
+                height: 1,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(
+                fontSize: 12,
+                height: 1.5,
+                color: AppColors.textPrimary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openUrl(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return;
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
   Widget _fieldInput(CredentialFieldSpec f) {

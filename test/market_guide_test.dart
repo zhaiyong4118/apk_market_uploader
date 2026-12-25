@@ -33,7 +33,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('华为应用市场 配置指引'), findsOneWidget);
-    expect(find.textContaining('Connect API'), findsOneWidget);
+    expect(find.textContaining('开发者级凭证'), findsOneWidget);
     expect(find.text('打开官方文档'), findsOneWidget);
   });
 }

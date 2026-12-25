@@ -22,16 +22,32 @@ class HuaweiClient extends MarketClient {
 
   String? _token;
 
+  /// 403 时给出可操作的排查提示。
+  Future<T> _with403Hint<T>(Future<T> Function() run) async {
+    try {
+      return await run();
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 403) {
+        throw Exception(
+          '华为接口返回 403 无权限：请确认使用的是「开发者级凭证」创建的 API 客户端（项目保持 N/A、角色含管理员/APP管理员），Client ID 为凭证ID/客户端ID。',
+        );
+      }
+      rethrow;
+    }
+  }
+
   Future<String> _getToken() async {
     final cached = _token;
     if (cached != null) return cached;
-    final resp = await dio.post<Map<String, dynamic>>(
-      '$_domain/oauth2/v1/token',
-      data: {
-        'client_id': _clientId,
-        'client_secret': _clientSecret,
-        'grant_type': 'client_credentials',
-      },
+    final resp = await _with403Hint(
+      () => dio.post<Map<String, dynamic>>(
+        '$_domain/oauth2/v1/token',
+        data: {
+          'client_id': _clientId,
+          'client_secret': _clientSecret,
+          'grant_type': 'client_credentials',
+        },
+      ),
     );
     final token = resp.data?['access_token'] as String?;
     if (token == null || token.isEmpty) {
@@ -48,10 +64,13 @@ class HuaweiClient extends MarketClient {
 
   @override
   Future<ApkStatus> queryStatus() async {
-    final resp = await dio.get<Map<String, dynamic>>(
-      '$_domain/publish/v2/app-info',
-      queryParameters: {'appId': _appId, 'lang': 'zh-CN'},
-      options: Options(headers: await _headers()),
+    final headers = await _headers();
+    final resp = await _with403Hint(
+      () => dio.get<Map<String, dynamic>>(
+        '$_domain/publish/v2/app-info',
+        queryParameters: {'appId': _appId, 'lang': 'zh-CN'},
+        options: Options(headers: headers),
+      ),
     );
     final data = resp.data ?? const {};
     return ApkStatus(

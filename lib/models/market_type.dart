@@ -95,9 +95,10 @@ final Map<MarketType, MarketInfo> kMarkets = {
     guideUrl:
         'https://developer.huawei.com/consumer/cn/doc/appgallery-connect-guides/agcapi-getstarted-0000001111845114',
     guideSteps: [
-      '登录 AppGallery Connect，进入「用户与访问 → Connect API」，创建 API 客户端（角色选 APP 管理员或运营），获取 Client ID 与 Client Secret。',
-      '在「我的应用」中打开对应应用，于应用信息页查看并复制 App ID。',
-      '建议使用主账号操作；角色权限不足时提交审核可能返回 403。',
+      '登录 HarmonyOS 开发者中心 → 开发者管理 →「ID、证书和Profile → 凭证 → 开发者级凭证 → API客户端凭证 → 创建」。',
+      '项目保持 N/A（团队级），角色选「管理员」或「APP管理员」；创建后列表中的「客户端ID/凭证ID」即 Client ID，「密钥」即 Client Secret。',
+      '在「我的应用」中打开对应应用，于应用信息页查看并复制 APP ID。',
+      '注意：使用「项目级凭证」、项目未保持 N/A、或仅选「开发」角色，调用接口会返回 403。',
     ],
   ),
   MarketType.xiaomi: MarketInfo(

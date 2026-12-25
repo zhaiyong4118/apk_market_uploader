@@ -244,6 +244,7 @@ class AppController extends StateNotifier<AppState> {
         if (st != null) 'HTTP $st',
         if (e.message != null) e.message!,
         if (data != null) data.toString(),
+        if (e.error != null) '${e.error}',
       ];
       if (parts.isNotEmpty) return parts.join(' | ');
       return '网络错误(${e.type.name})';

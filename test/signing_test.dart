@@ -85,6 +85,13 @@ void main() {
       expect(s1, s2, reason: '与参数顺序无关(按 key 排序)');
       expect(signer.sign(p1, 'other'), isNot(s1));
     });
+    test('待签名串为 key=value&key=value 拼接', () {
+      final s = signer.sign(
+        {'access_key': 'k', 'method': 'app.update.app', 'timestamp': '1'},
+        'secret',
+      );
+      expect(s, '62ac230084faed8b027c47daa599fad3a7e6ef367080f92d1086ebbff733e822');
+    });
   });
 }
 

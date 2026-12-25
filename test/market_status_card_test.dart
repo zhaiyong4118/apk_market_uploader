@@ -153,4 +153,47 @@ void main() {
     expect(find.text('一键复制'), findsOneWidget);
     expect(find.text('关闭'), findsOneWidget);
   });
+
+  testWidgets('版本号、时间与状态同行展示在内容第一行', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+            body: SizedBox(
+              width: 380,
+              child: MarketStatusCard(
+                market: MarketType.huawei,
+                status: const ApkStatus(
+                  market: MarketType.huawei,
+                  ok: true,
+                  versionName: '1.2.3',
+                  versionCode: 12,
+                  updatedAt: '2026-12-20 10:00:00',
+                  status: ReviewStatus.published,
+                ),
+                credential: const MarketCredential(
+                  type: MarketType.huawei,
+                  fields: {
+                    'clientId': 'c',
+                    'clientSecret': 's',
+                    'appId': 'a',
+                  },
+                ),
+                packageName: 'com.bjtxts.skyward',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final versionY = tester.getCenter(find.text('1.2.3')).dy;
+    final timeY = tester.getCenter(find.text('2026-12-20 10:00:00')).dy;
+    final pillY = tester.getCenter(find.text('已上架')).dy;
+    expect((versionY - timeY).abs(), lessThan(6));
+    expect((versionY - pillY).abs(), lessThan(6));
+    expect(find.text('修改配置'), findsOneWidget);
+    expect(find.text('后台'), findsOneWidget);
+  });
 }

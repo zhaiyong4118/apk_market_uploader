@@ -23,5 +23,7 @@ MarketClient createMarketClient(
       return VivoClient(credential, packageName: packageName);
     case MarketType.honor:
       return HonorClient(credential, packageName: packageName);
+    case MarketType.googlePlay:
+      throw UnsupportedError('Google Play 使用独立的 AAB 发布流程');
   }
 }

@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/app_profile.dart';
 import '../models/market_type.dart';
 import '../providers/app_controller.dart';
+import '../providers/google_play_controller.dart';
+import 'google_play_panel.dart';
 import 'log_export_action.dart';
 import 'market_status_card.dart';
 import 'profile_add_dialog.dart';
@@ -20,50 +22,77 @@ class HomePage extends ConsumerWidget {
     final state = ref.watch(appControllerProvider);
     final profile = state.selectedProfile;
     return Scaffold(
-      body: profile == null
-          ? const _EmptyState()
-          : _MainPane(profile: profile),
+      body: profile == null ? const _EmptyState() : _MainPane(profile: profile),
     );
   }
 }
 
-class _MainPane extends StatelessWidget {
+enum _PublishTarget {
+  domestic('国内市场', kApkMarkets),
+  googlePlay('Google Play', [MarketType.googlePlay]);
+
+  const _PublishTarget(this.label, this.markets);
+  final String label;
+  final List<MarketType> markets;
+}
+
+class _MainPane extends StatefulWidget {
   const _MainPane({required this.profile});
   final AppProfile profile;
 
   @override
+  State<_MainPane> createState() => _MainPaneState();
+}
+
+class _MainPaneState extends State<_MainPane> {
+  int _selected = 0;
+
+  @override
   Widget build(BuildContext context) {
+    final profile = widget.profile;
     final configured = profile.configuredMarkets.length;
-    final incomplete = kAllMarkets
-        .where((m) => profile.credential(m).isIncomplete)
-        .length;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _Header(
-          profile: profile,
-          configured: configured,
-          incomplete: incomplete,
-        ),
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, c) {
-              final leftWidth = c.maxWidth < 1100 ? 400.0 : 460.0;
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(
-                    width: leftWidth,
-                    child: _StatusPane(profile: profile),
-                  ),
-                  const VerticalDivider(width: 1, thickness: 1),
-                  const Expanded(child: _PublishPane()),
-                ],
-              );
-            },
+    final incomplete = kAllMarkets.where((m) => profile.credential(m).isIncomplete).length;
+    return DefaultTabController(
+      length: _PublishTarget.values.length,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _Header(profile: profile, configured: configured, incomplete: incomplete),
+          Material(
+            color: AppColors.surface,
+            child: TabBar(
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
+              onTap: (index) => setState(() => _selected = index),
+              tabs: [for (final target in _PublishTarget.values) Tab(text: target.label)],
+            ),
           ),
-        ),
-      ],
+          Expanded(
+            child: IndexedStack(
+              index: _selected,
+              children: [
+                for (final target in _PublishTarget.values)
+                  LayoutBuilder(
+                    key: ValueKey(target),
+                    builder: (context, c) => Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SizedBox(
+                          width: c.maxWidth < 1100 ? 400 : 460,
+                          child: _StatusPane(profile: profile, target: target),
+                        ),
+                        const VerticalDivider(width: 1, thickness: 1),
+                        Expanded(
+                          child: _PublishPane(target: target, active: target.index == _selected),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -80,12 +109,13 @@ void _snackCooldown(BuildContext context) {
 
 /// 左侧:市场状态纵向列表(顶部带刷新按钮)。
 class _StatusPane extends ConsumerWidget {
-  const _StatusPane({required this.profile});
+  const _StatusPane({required this.profile, required this.target});
   final AppProfile profile;
+  final _PublishTarget target;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final refreshing = ref.watch(appControllerProvider).refreshingStatus;
+    final refreshing = target == _PublishTarget.googlePlay ? ref.watch(googlePlayControllerProvider).refreshing : ref.watch(appControllerProvider).refreshingStatus;
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 22, 20, 32),
       child: Column(
@@ -100,6 +130,10 @@ class _StatusPane extends ConsumerWidget {
                 onPressed: refreshing
                     ? null
                     : () {
+                        if (target == _PublishTarget.googlePlay) {
+                          ref.read(googlePlayControllerProvider.notifier).refresh();
+                          return;
+                        }
                         final ctrl = ref.read(appControllerProvider.notifier);
                         if (!ctrl.canRefreshAll()) {
                           _snackCooldown(context);
@@ -110,8 +144,7 @@ class _StatusPane extends ConsumerWidget {
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(0, 32),
                   padding: const EdgeInsets.symmetric(horizontal: 10),
-                  textStyle:
-                      const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                 ),
                 icon: refreshing
                     ? const SizedBox(
@@ -125,7 +158,7 @@ class _StatusPane extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 12),
-          _StatusList(profile: profile),
+          _StatusList(profile: profile, markets: target.markets),
         ],
       ),
     );
@@ -133,22 +166,27 @@ class _StatusPane extends ConsumerWidget {
 }
 
 /// 右侧:发布 APK、更新说明、发布市场与上传操作。
-class _PublishPane extends StatelessWidget {
-  const _PublishPane();
+class _PublishPane extends ConsumerWidget {
+  const _PublishPane({required this.target, required this.active});
+  final _PublishTarget target;
+  final bool active;
 
   @override
-  Widget build(BuildContext context) {
-    return const SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(24, 22, 28, 36),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pkg = ref.watch(appControllerProvider.select((s) => s.selectedPackageName));
+    final domestic = target == _PublishTarget.domestic;
+    return SingleChildScrollView(
+      key: PageStorageKey(target),
+      padding: const EdgeInsets.fromLTRB(24, 22, 28, 36),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SectionHeading(
-            title: '发布 APK',
-            subtitle: '拖入安装包，选择目标市场后一键分发',
+            title: domestic ? '发布 APK' : '发布 Google Play',
+            subtitle: domestic ? '拖入安装包，选择目标市场后一键分发' : '独立上传 AAB，保存草稿或提交测试/正式发布',
           ),
-          SizedBox(height: 12),
-          UploadPanel(),
+          const SizedBox(height: 12),
+          if (domestic) UploadPanel(active: active) else GooglePlayPanel(key: ValueKey(pkg), active: active),
         ],
       ),
     );
@@ -282,12 +320,9 @@ class _ProfileSwitcher extends ConsumerWidget {
                       ),
                       onPressed: () async {
                         Navigator.of(context).pop();
-                        final ok =
-                            await confirmDeleteProfile(context, p.packageName);
+                        final ok = await confirmDeleteProfile(context, p.packageName);
                         if (!ok || !context.mounted) return;
-                        await ref
-                            .read(appControllerProvider.notifier)
-                            .deleteProfile(p.packageName);
+                        await ref.read(appControllerProvider.notifier).deleteProfile(p.packageName);
                       },
                     ),
                   ],
@@ -334,8 +369,7 @@ class _ProfileSwitcher extends ConsumerWidget {
                     _PkgPill(profile.packageName),
                   ],
                   const SizedBox(width: 2),
-                  const Icon(Icons.expand_more,
-                      size: 19, color: AppColors.textTertiary),
+                  const Icon(Icons.expand_more, size: 19, color: AppColors.textTertiary),
                 ],
               ),
               const SizedBox(width: 24),
@@ -344,8 +378,7 @@ class _ProfileSwitcher extends ConsumerWidget {
                 children: [
                   Text(
                     '$configured / ${kAllMarkets.length} 个市场已配置',
-                    style: const TextStyle(
-                        fontSize: 12, color: AppColors.textSecondary),
+                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
                   ),
                   if (incomplete > 0) ...[
                     const SizedBox(width: 8),
@@ -413,8 +446,7 @@ class _SwitcherEntry extends StatelessWidget {
                     profile.packageName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        fontSize: 11, color: AppColors.textTertiary),
+                    style: const TextStyle(fontSize: 11, color: AppColors.textTertiary),
                   ),
               ],
             ),
@@ -456,8 +488,9 @@ class _PkgPill extends StatelessWidget {
 }
 
 class _StatusList extends StatelessWidget {
-  const _StatusList({required this.profile});
+  const _StatusList({required this.profile, required this.markets});
   final AppProfile profile;
+  final List<MarketType> markets;
 
   @override
   Widget build(BuildContext context) {
@@ -465,20 +498,24 @@ class _StatusList extends StatelessWidget {
       builder: (context, ref, _) {
         final state = ref.watch(appControllerProvider);
         final statuses = state.statuses;
+        final play = ref.watch(googlePlayControllerProvider);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final m in kAllMarkets)
+            for (final m in markets)
               Padding(
-                padding: EdgeInsets.only(
-                    bottom: m == kAllMarkets.last ? 0 : 12),
+                padding: EdgeInsets.only(bottom: m == markets.last ? 0 : 12),
                 child: MarketStatusCard(
                   market: m,
-                  status: statuses[m],
+                  status: m == MarketType.googlePlay ? play.status : statuses[m],
                   credential: profile.credential(m),
                   packageName: profile.packageName,
-                  refreshing: state.refreshingMarkets.contains(m),
+                  refreshing: m == MarketType.googlePlay ? play.refreshing : state.refreshingMarkets.contains(m),
                   onRefresh: () {
+                    if (m == MarketType.googlePlay) {
+                      ref.read(googlePlayControllerProvider.notifier).refresh();
+                      return;
+                    }
                     final ctrl = ref.read(appControllerProvider.notifier);
                     if (!ctrl.canRefreshMarket(m)) {
                       _snackCooldown(context);
@@ -544,8 +581,7 @@ class _EmptyState extends ConsumerWidget {
                     borderRadius: BorderRadius.circular(18),
                     border: Border.all(color: AppColors.border),
                   ),
-                  child: const Icon(Icons.android,
-                      size: 30, color: AppColors.primary),
+                  child: const Icon(Icons.android, size: 30, color: AppColors.primary),
                 ),
                 const SizedBox(height: 18),
                 const Text(
@@ -559,8 +595,7 @@ class _EmptyState extends ConsumerWidget {
                 const SizedBox(height: 6),
                 const Text(
                   '新增一个包名配置，填写各市场 API 凭证后即可查询状态与发布 APK。',
-                  style:
-                      TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                  style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
                 ),
                 const SizedBox(height: 18),
                 Row(

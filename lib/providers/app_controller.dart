@@ -22,14 +22,11 @@ final prefsProvider = Provider<SharedPreferences>(
   (ref) => throw UnimplementedError('bootstrap 时覆盖'),
 );
 final secretStoreProvider = Provider((ref) => SecretStore());
-final profileRepoProvider =
-    Provider((ref) => ProfileRepository(ref.watch(secretStoreProvider)));
+final profileRepoProvider = Provider((ref) => ProfileRepository(ref.watch(secretStoreProvider)));
 final apkInspectorProvider = Provider((ref) => ApkInspector());
-final orchestratorProvider =
-    Provider((ref) => UploadOrchestrator(ref.watch(apkInspectorProvider)));
+final orchestratorProvider = Provider((ref) => UploadOrchestrator(ref.watch(apkInspectorProvider)));
 
-final appControllerProvider =
-    StateNotifierProvider<AppController, AppState>((ref) {
+final appControllerProvider = StateNotifierProvider<AppController, AppState>((ref) {
   return AppController(
     repo: ref.watch(profileRepoProvider),
     inspector: ref.watch(apkInspectorProvider),
@@ -78,9 +75,7 @@ class AppController extends StateNotifier<AppState> {
     state = state.copyWith(loadingProfiles: true);
     final profiles = await _repo.loadAll();
     final lastPkg = prefs.getString(_kLastProfile);
-    final selected = profiles.any((p) => p.packageName == lastPkg)
-        ? lastPkg
-        : (profiles.isNotEmpty ? profiles.first.packageName : null);
+    final selected = profiles.any((p) => p.packageName == lastPkg) ? lastPkg : (profiles.isNotEmpty ? profiles.first.packageName : null);
     state = state.copyWith(
       profiles: profiles,
       selectedPackageName: selected,
@@ -93,7 +88,7 @@ class AppController extends StateNotifier<AppState> {
   }
 
   void selectProfile(String packageName) {
-    if (packageName == state.selectedPackageName) return;
+    if (state.publishing || packageName == state.selectedPackageName) return;
     prefs.setString(_kLastProfile, packageName);
     state = state.copyWith(
       selectedPackageName: packageName,
@@ -106,6 +101,7 @@ class AppController extends StateNotifier<AppState> {
   }
 
   Future<void> saveProfile(AppProfile profile) async {
+    _ensureProfileEditable();
     final list = [...state.profiles];
     final idx = list.indexWhere((p) => p.packageName == profile.packageName);
     if (idx >= 0) {
@@ -125,15 +121,14 @@ class AppController extends StateNotifier<AppState> {
 
   /// 导出指定包的配置 JSON(含敏感字段,供跨机器迁移)。
   String exportProfileJson(String packageName) {
-    final profile =
-        state.profiles.firstWhere((p) => p.packageName == packageName);
+    final profile = state.profiles.firstWhere((p) => p.packageName == packageName);
     return ProfileTransfer.encode(profile);
   }
 
   /// 导入单个包配置;同名包已存在时覆盖。返回是否覆盖了已有配置。
   Future<bool> importProfile(AppProfile profile) async {
-    final replaced =
-        state.profiles.any((p) => p.packageName == profile.packageName);
+    _ensureProfileEditable();
+    final replaced = state.profiles.any((p) => p.packageName == profile.packageName);
     await _repo.upsertProfile(profile);
     final list = [...state.profiles];
     final idx = list.indexWhere((p) => p.packageName == profile.packageName);
@@ -156,11 +151,10 @@ class AppController extends StateNotifier<AppState> {
   }
 
   Future<void> deleteProfile(String packageName) async {
-    final profile =
-        state.profiles.firstWhere((p) => p.packageName == packageName);
+    _ensureProfileEditable();
+    final profile = state.profiles.firstWhere((p) => p.packageName == packageName);
     await _repo.removeProfile(profile);
-    final remaining =
-        state.profiles.where((p) => p.packageName != packageName).toList();
+    final remaining = state.profiles.where((p) => p.packageName != packageName).toList();
     final nextSel = remaining.isNotEmpty ? remaining.first.packageName : null;
     state = state.copyWith(
       profiles: remaining,
@@ -186,9 +180,7 @@ class AppController extends StateNotifier<AppState> {
       return ApkStatus(
         market: m,
         ok: false,
-        error: cred.isIncomplete
-            ? '缺少凭证：${cred.missingRequiredLabels.join('、')}'
-            : '未配置',
+        error: cred.isIncomplete ? '缺少凭证：${cred.missingRequiredLabels.join('、')}' : '未配置',
       );
     }
     final client = createMarketClient(cred, packageName: profile.packageName);
@@ -219,15 +211,15 @@ class AppController extends StateNotifier<AppState> {
     if (profile == null) return;
     final now = DateTime.now();
     _lastRefreshAllAt = now;
-    final eligible = kAllMarkets
-        .where((m) => force || canRefreshMarket(m))
-        .toList(growable: false);
+    final eligible = kApkMarkets.where((m) => force || canRefreshMarket(m)).toList(growable: false);
     state = state.copyWith(refreshingStatus: true);
     final results = <MarketType, ApkStatus>{...state.statuses};
-    await Future.wait(eligible.map((m) async {
-      _lastRefreshedAt[m] = now;
-      results[m] = await _queryMarket(profile, m);
-    }));
+    await Future.wait(
+      eligible.map((m) async {
+        _lastRefreshedAt[m] = now;
+        results[m] = await _queryMarket(profile, m);
+      }),
+    );
     if (state.selectedPackageName != profile.packageName) {
       state = state.copyWith(
         refreshingStatus: false,
@@ -240,7 +232,7 @@ class AppController extends StateNotifier<AppState> {
 
   /// 刷新单个市场状态（5 秒内不可重复刷新）。
   Future<void> refreshMarketStatus(MarketType m) async {
-    if (!canRefreshMarket(m)) return;
+    if (m == MarketType.googlePlay || !canRefreshMarket(m)) return;
     final profile = state.selectedProfile;
     if (profile == null) return;
     _lastRefreshedAt[m] = DateTime.now();
@@ -263,14 +255,11 @@ class AppController extends StateNotifier<AppState> {
   // ---- c/d: APK 选择与上传 ----
 
   Future<void> pickApk(String path) async {
+    if (state.uploading) return;
     final info = await _inspector.inspect(path);
     final profile = state.selectedProfile;
     // 默认勾选:已配置且(非仅上传模式下)全部;仅上传模式过滤掉小米。
-    final defaults = profile == null
-        ? <MarketType>{}
-        : profile.configuredMarkets
-            .where((m) => state.uploadOnly ? m.info.supportsUploadOnly : true)
-            .toSet();
+    final defaults = profile == null ? <MarketType>{} : profile.configuredMarkets.where((m) => kApkMarkets.contains(m) && (!state.uploadOnly || m.info.supportsUploadOnly)).toSet();
     state = state.copyWith(
       apk: info,
       tasks: const {},
@@ -322,6 +311,7 @@ class AppController extends StateNotifier<AppState> {
   }
 
   Future<void> startUpload() async {
+    if (state.uploading) return;
     final profile = state.selectedProfile;
     final apk = state.apk;
     if (profile == null || apk == null) return;
@@ -333,24 +323,34 @@ class AppController extends StateNotifier<AppState> {
     };
     state = state.copyWith(uploading: true, tasks: initialTasks);
 
-    final mode =
-        state.uploadOnly ? UploadMode.uploadOnly : UploadMode.uploadAndSubmit;
+    final mode = state.uploadOnly ? UploadMode.uploadOnly : UploadMode.uploadAndSubmit;
 
-    await _orchestrator.run(
-      profile: profile,
-      markets: targets,
-      apk: apk,
-      mode: mode,
-      updateDesc: state.updateDesc,
-      onTask: (task) {
-        state = state.copyWith(
-          tasks: {...state.tasks, task.market: task},
-        );
-      },
-    );
-    state = state.copyWith(uploading: false);
+    try {
+      await _orchestrator.run(
+        profile: profile,
+        markets: targets,
+        apk: apk,
+        mode: mode,
+        updateDesc: state.updateDesc,
+        onTask: (task) {
+          state = state.copyWith(
+            tasks: {...state.tasks, task.market: task},
+          );
+        },
+      );
+    } finally {
+      state = state.copyWith(uploading: false);
+    }
     // 上传后刷新状态(支持查询的市场)
     refreshStatuses(force: true);
+  }
+
+  void setPlayUploading(bool value) => state = state.copyWith(playUploading: value);
+
+  void _ensureProfileEditable() {
+    if (state.publishing) {
+      throw StateError('发布进行中，请等待完成后再修改应用配置');
+    }
   }
 
   String _err(Object e) {
@@ -375,5 +375,4 @@ class AppController extends StateNotifier<AppState> {
 }
 
 /// 便捷:读取某市场凭证用于配置页。
-MarketCredential credentialOf(AppProfile? p, MarketType m) =>
-    p?.credential(m) ?? MarketCredential.empty(m);
+MarketCredential credentialOf(AppProfile? p, MarketType m) => p?.credential(m) ?? MarketCredential.empty(m);

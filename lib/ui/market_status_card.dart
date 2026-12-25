@@ -62,9 +62,7 @@ class MarketStatusCard extends ConsumerWidget {
                 _TopAction(
                   icon: Icons.tune,
                   label: '配置',
-                  color: incomplete
-                      ? AppColors.warning
-                      : AppColors.textSecondary,
+                  color: incomplete ? AppColors.warning : AppColors.textSecondary,
                   onTap: () => _edit(context, ref),
                 ),
                 const SizedBox(width: 2),
@@ -81,6 +79,14 @@ class MarketStatusCard extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 10),
+            if (market == MarketType.googlePlay)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 8),
+                child: Text(
+                  '目标轨道见右侧 Google Play 栏。轨道状态不代表审核结果，审核及实际可用情况以 Play Console 为准。',
+                  style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                ),
+              ),
             _Body(
               market: market,
               status: status,
@@ -95,14 +101,13 @@ class MarketStatusCard extends ConsumerWidget {
     );
   }
 
-  Future<void> _edit(BuildContext context, WidgetRef ref) =>
-      showMarketCredentialDialog(
-        context,
-        ref,
-        packageName: packageName,
-        market: market,
-        initial: credential.fields,
-      );
+  Future<void> _edit(BuildContext context, WidgetRef ref) => showMarketCredentialDialog(
+    context,
+    ref,
+    packageName: packageName,
+    market: market,
+    initial: credential.fields,
+  );
 
   Future<void> _openConsole() async {
     final url = market.info.consoleUrlBuilder(packageName);
@@ -131,18 +136,17 @@ class _Body extends StatelessWidget {
 
   Widget get _pill {
     if (!configured) {
-      return incomplete
-          ? const StatusPill(text: '待完善', color: AppColors.warning)
-          : const StatusPill(text: '未配置', color: AppColors.textTertiary);
+      return incomplete ? const StatusPill(text: '待完善', color: AppColors.warning) : const StatusPill(text: '未配置', color: AppColors.textTertiary);
     }
     final s = status;
     if (s == null) {
       return const StatusPill(text: '待刷新', color: AppColors.textTertiary);
     }
     if (!s.ok) {
-      return notSupported
-          ? const StatusPill(text: '不支持查询', color: AppColors.textTertiary)
-          : const StatusPill(text: '查询失败', color: AppColors.danger);
+      return notSupported ? const StatusPill(text: '不支持查询', color: AppColors.textTertiary) : const StatusPill(text: '查询失败', color: AppColors.danger);
+    }
+    if (s.rawStatus != null) {
+      return StatusPill(text: s.rawStatus!, color: AppColors.textSecondary);
     }
     final st = s.status ?? ReviewStatus.unknown;
     final color = switch (st) {
@@ -184,8 +188,7 @@ class _Body extends StatelessWidget {
               children: [
                 const Padding(
                   padding: EdgeInsets.only(top: 1),
-                  child: Icon(Icons.error_outline,
-                      size: 13, color: AppColors.warning),
+                  child: Icon(Icons.error_outline, size: 13, color: AppColors.warning),
                 ),
                 const SizedBox(width: 6),
                 Expanded(
@@ -275,9 +278,7 @@ class _Body extends StatelessWidget {
             Expanded(
               child: Row(
                 children: [
-                  const Text('当前版本',
-                      style: TextStyle(
-                          fontSize: 11.5, color: AppColors.textTertiary)),
+                  const Text('当前版本', style: TextStyle(fontSize: 11.5, color: AppColors.textTertiary)),
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(
@@ -294,8 +295,7 @@ class _Body extends StatelessWidget {
                   if (s.versionCode != null)
                     Text(
                       ' (${s.versionCode})',
-                      style: const TextStyle(
-                          fontSize: 11.5, color: AppColors.textTertiary),
+                      style: const TextStyle(fontSize: 11.5, color: AppColors.textTertiary),
                     ),
                 ],
               ),
@@ -307,16 +307,14 @@ class _Body extends StatelessWidget {
         const SizedBox(height: 5),
         Row(
           children: [
-            const Icon(Icons.schedule,
-                size: 12, color: AppColors.textTertiary),
+            const Icon(Icons.schedule, size: 12, color: AppColors.textTertiary),
             const SizedBox(width: 4),
             Expanded(
               child: Text(
                 _formatTime(s.updatedAt) ?? '更新时间未知',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                    fontSize: 11.5, color: AppColors.textSecondary),
+                style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
               ),
             ),
           ],
@@ -336,9 +334,7 @@ class _Body extends StatelessWidget {
             text: '审核意见：${s.auditOpinion!.trim()}',
             title: '审核意见',
             content: s.auditOpinion!.trim(),
-            color: s.status == ReviewStatus.rejected
-                ? AppColors.danger
-                : AppColors.textSecondary,
+            color: s.status == ReviewStatus.rejected ? AppColors.danger : AppColors.textSecondary,
           ),
         ],
       ],
@@ -571,8 +567,7 @@ String? _formatTime(String? raw) {
   if (s == null || s.isEmpty) return null;
   final iso = RegExp(r'^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})').firstMatch(s);
   if (iso != null) return '${iso.group(1)} ${iso.group(2)}';
-  final cn = RegExp(r'^(\d{4})年(\d{1,2})月(\d{1,2})日\s*(\d{2}:\d{2}:\d{2})')
-      .firstMatch(s);
+  final cn = RegExp(r'^(\d{4})年(\d{1,2})月(\d{1,2})日\s*(\d{2}:\d{2}:\d{2})').firstMatch(s);
   if (cn != null) {
     final month = cn.group(2)!.padLeft(2, '0');
     final day = cn.group(3)!.padLeft(2, '0');

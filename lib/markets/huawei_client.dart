@@ -72,23 +72,57 @@ class HuaweiClient extends MarketClient {
         options: Options(headers: headers),
       ),
     );
-    final data = resp.data ?? const {};
+    final body = resp.data ?? const {};
+    final ret = body['ret'];
+    if (ret is Map && ret['code'] != 0) {
+      throw Exception(
+        '查询华为应用信息失败(${ret['code']}): ${ret['msg'] ?? ''}',
+      );
+    }
+    final audit = (body['auditInfo'] as Map?)?.cast<String, dynamic>() ??
+        const <String, dynamic>{};
+    final info = (body['appInfo'] as Map?)?.cast<String, dynamic>() ?? body;
     return ApkStatus(
       market: type,
       ok: true,
-      versionName: (data['versionNumber'] ?? data['versionId'])?.toString(),
-      status: _mapState(data['releaseState'] ?? data['auditResult']),
-      updatedAt: data['updatedTime']?.toString(),
-      auditOpinion: data['auditOpinion']?.toString(),
+      versionName:
+          (info['versionNumber'] ?? info['onShelfVersionNumber'])?.toString(),
+      versionCode: int.tryParse('${info['versionCode']}'),
+      status: _mapState(info['releaseState']),
+      updatedAt: (info['updateTime'] ?? info['releaseTime'])?.toString(),
+      auditOpinion: audit['auditOpinion']?.toString(),
     );
   }
 
+  /// releaseState(releaseType=1):0 已上架 / 1 上架审核不通过 / 2 已下架 /
+  /// 3 待上架 / 4 审核中 / 5 升级审核中 / 6 申请下架 / 7 草稿 /
+  /// 8 升级审核不通过 / 9 下架审核不通过 / 10 开发者下架 / 11 撤销上架 /
+  /// 12 预审中 / 13 预审不通过。
   ReviewStatus _mapState(Object? state) {
-    final s = state?.toString() ?? '';
-    if (s.contains('审核通过') || s.contains('pass')) return ReviewStatus.approved;
-    if (s.contains('驳回') || s.contains('reject')) return ReviewStatus.rejected;
-    if (s.contains('审核中') || s == '1') return ReviewStatus.reviewing;
-    return ReviewStatus.unknown;
+    switch (int.tryParse('$state')) {
+      case 0:
+      case 6:
+      case 11:
+        return ReviewStatus.published;
+      case 1:
+      case 8:
+      case 9:
+      case 13:
+        return ReviewStatus.rejected;
+      case 3:
+        return ReviewStatus.approved;
+      case 4:
+      case 5:
+      case 12:
+        return ReviewStatus.reviewing;
+      case 7:
+        return ReviewStatus.draft;
+      case 2:
+      case 10:
+        return ReviewStatus.notFound;
+      default:
+        return ReviewStatus.unknown;
+    }
   }
 
   @override

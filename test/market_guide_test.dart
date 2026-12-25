@@ -75,4 +75,19 @@ void main() {
 
     expect(find.textContaining('公钥格式无法识别'), findsOneWidget);
   });
+
+  testWidgets('小米账号填写手机号时保存前校验提示邮箱', (tester) async {
+    await tester.pumpWidget(_host(MarketType.xiaomi));
+
+    await tester.tap(find.text('打开配置'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextFormField).at(0), '13800138000');
+    await tester.enterText(find.byType(TextFormField).at(1), 'pubkey');
+    await tester.enterText(find.byType(TextFormField).at(2), 'pwd');
+    await tester.tap(find.text('保存'));
+    await tester.pump();
+
+    expect(find.textContaining('请填写邮箱'), findsOneWidget);
+  });
 }

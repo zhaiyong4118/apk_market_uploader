@@ -1,5 +1,5 @@
 name: apk_market_uploader
-description: "A new Flutter project."
+description: "APK 发布台：多应用市场凭据管理与 APK 发布内部工具。"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev

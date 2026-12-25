@@ -5,6 +5,7 @@ import '../models/app_profile.dart';
 import '../models/market_credential.dart';
 import '../models/market_type.dart';
 import '../providers/app_controller.dart';
+import 'market_guide_dialog.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -377,6 +378,15 @@ class _ProfileEditorState extends ConsumerState<_ProfileEditor> {
               ),
               const SizedBox(width: 8),
               statusPill,
+              IconButton(
+                tooltip: '配置指引',
+                icon: const Icon(
+                  Icons.help_outline,
+                  size: 17,
+                  color: AppColors.textTertiary,
+                ),
+                onPressed: () => showMarketGuideDialog(context, m),
+              ),
             ],
           ),
           Padding(

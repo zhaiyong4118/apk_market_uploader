@@ -39,6 +39,8 @@ class MarketInfo {
     required this.supportsStatusQuery,
     required this.supportsUploadOnly,
     required this.consoleUrlBuilder,
+    this.guideUrl = '',
+    this.guideSteps = const [],
   });
 
   final MarketType type;
@@ -53,6 +55,12 @@ class MarketInfo {
 
   /// e: 生成跳转后台的 URL(可带包名定位)。
   final String Function(String? packageName) consoleUrlBuilder;
+
+  /// 凭证配置的官方文档链接。
+  final String guideUrl;
+
+  /// 凭证获取步骤(展示在配置指引弹窗)。
+  final List<String> guideSteps;
 
   /// 全部字段是否填写完整(仅校验 required 字段)。
   bool isComplete(Map<String, String> values) {
@@ -84,6 +92,13 @@ final Map<MarketType, MarketInfo> kMarkets = {
       CredentialFieldSpec(key: 'appId', label: 'App ID', required: true),
     ],
     consoleUrlBuilder: (pkg) => 'https://developer.huawei.com/consumer/cn/service/josp/agc/index.html',
+    guideUrl:
+        'https://developer.huawei.com/consumer/cn/doc/appgallery-connect-guides/agcapi-getstarted-0000001111845114',
+    guideSteps: [
+      '登录 AppGallery Connect，进入「用户与访问 → Connect API」，创建 API 客户端（角色选 APP 管理员或运营），获取 Client ID 与 Client Secret。',
+      '在「我的应用」中打开对应应用，于应用信息页查看并复制 App ID。',
+      '建议使用主账号操作；角色权限不足时提交审核可能返回 403。',
+    ],
   ),
   MarketType.xiaomi: MarketInfo(
     type: MarketType.xiaomi,
@@ -106,6 +121,15 @@ final Map<MarketType, MarketInfo> kMarkets = {
           multiline: true),
     ],
     consoleUrlBuilder: (pkg) => 'https://dev.mi.com/',
+    guideUrl:
+        'https://dev.mi.com/xiaomihyperos/documentation/detail?pId=1134',
+    guideSteps: [
+      '登录小米开放平台，进入「管理中心 → 自动发布接口」。',
+      '下载公钥文件，用文本编辑器打开并复制其中全部内容，填入「公钥」。',
+      '点击「获取私钥」，将平台分配的访问密码填入「私钥」。',
+      '「小米账号」填写登录开放平台的邮箱；重置私钥后旧私钥立即失效。',
+      '小米仅支持上传并提交审核，不支持状态查询与仅上传。',
+    ],
   ),
   MarketType.oppo: MarketInfo(
     type: MarketType.oppo,
@@ -118,6 +142,12 @@ final Map<MarketType, MarketInfo> kMarkets = {
           key: 'clientSecret', label: 'Client Secret', secret: true),
     ],
     consoleUrlBuilder: (pkg) => 'https://open.oppomobile.com/',
+    guideUrl: 'https://open.oppomobile.com/new/developmentDoc/info?id=10998',
+    guideSteps: [
+      '登录 OPPO 开放平台，进入「管理中心 → 我的 API」。',
+      '创建客户端/应用并关联要发布的应用（同一组密钥可被多个应用复用）。',
+      '复制平台分配的 client_id 与 client_secret。',
+    ],
   ),
   MarketType.vivo: MarketInfo(
     type: MarketType.vivo,
@@ -130,6 +160,12 @@ final Map<MarketType, MarketInfo> kMarkets = {
           key: 'accessSecret', label: 'Access Secret', secret: true),
     ],
     consoleUrlBuilder: (pkg) => 'https://dev.vivo.com.cn/',
+    guideUrl: 'https://dev.vivo.com.cn/documentCenter/doc/326',
+    guideSteps: [
+      '登录 vivo 开放平台，进入「管理中心 → 账号管理 → API 管理」。',
+      '点击「立即开通」API 传包服务。',
+      '复制平台分配的 access_key 与 access_secret。',
+    ],
   ),
   MarketType.honor: MarketInfo(
     type: MarketType.honor,
@@ -142,6 +178,12 @@ final Map<MarketType, MarketInfo> kMarkets = {
           key: 'clientSecret', label: 'Client Secret', secret: true),
     ],
     consoleUrlBuilder: (pkg) => 'https://developer.honor.com/cn/',
+    guideUrl: 'https://developer.honor.com/cn/doc/guides/101359',
+    guideSteps: [
+      '登录荣耀开发者服务平台，进入「管理中心 → 开放能力 → 凭证」。',
+      '点击「申请凭证」，获取 client_id 与密钥（Client Secret）。',
+      '需先在平台创建安卓应用并绑定包名；仅能操作当前账号下的应用。',
+    ],
   ),
 };
 

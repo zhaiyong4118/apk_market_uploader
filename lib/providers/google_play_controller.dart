@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../markets/google_play_publisher.dart';
 import '../models/apk_info.dart';
@@ -16,7 +15,6 @@ final googlePlayControllerProvider = StateNotifierProvider<GooglePlayController,
   final controller = GooglePlayController(
     publisher: ref.watch(googlePlayPublisherProvider),
     inspector: const AabInspector(),
-    prefs: ref.watch(prefsProvider),
     app: ref.read(appControllerProvider.notifier),
     profile: ref.read(appControllerProvider).selectedProfile,
   );
@@ -30,9 +28,6 @@ class GooglePlayState {
   const GooglePlayState({
     this.packageName,
     this.aab,
-    this.track = 'internal',
-    this.language = 'zh-CN',
-    this.fraction,
     this.uploadOnly = false,
     this.busy = false,
     this.refreshing = false,
@@ -46,9 +41,6 @@ class GooglePlayState {
 
   /// 已选 AAB 及其本地解析结果。
   final ApkInfo? aab;
-  final String track;
-  final String language;
-  final double? fraction;
   final bool uploadOnly;
   final bool busy;
   final bool refreshing;
@@ -57,23 +49,22 @@ class GooglePlayState {
   final bool failed;
   final bool uncertainCommit;
 
+  /// 固定发布到正式版；不提供轨道、语言或分阶段比例选择。
+  String get track => 'production';
+  String get language => 'zh-CN';
+
   String? get path => aab?.filePath;
   int? get size => aab?.size;
 
   GooglePlayReleaseOptions get options => GooglePlayReleaseOptions(
     track: track,
     language: language,
-    rolloutFraction: fraction,
     draft: uploadOnly,
   );
 
   GooglePlayState copyWith({
     ApkInfo? aab,
     bool clearFile = false,
-    String? track,
-    String? language,
-    double? fraction,
-    bool clearFraction = false,
     bool? uploadOnly,
     bool? busy,
     bool? refreshing,
@@ -86,9 +77,6 @@ class GooglePlayState {
   }) => GooglePlayState(
     packageName: packageName,
     aab: clearFile ? null : aab ?? this.aab,
-    track: track ?? this.track,
-    language: language ?? this.language,
-    fraction: clearFraction ? null : fraction ?? this.fraction,
     uploadOnly: uploadOnly ?? this.uploadOnly,
     busy: busy ?? this.busy,
     refreshing: refreshing ?? this.refreshing,
@@ -102,7 +90,6 @@ class GooglePlayState {
 class GooglePlayController extends StateNotifier<GooglePlayState> {
   GooglePlayController({
     required this.publisher,
-    required this.prefs,
     required this.app,
     this.inspector = const AabInspector(),
     AppProfile? profile,
@@ -112,13 +99,10 @@ class GooglePlayController extends StateNotifier<GooglePlayState> {
 
   final GooglePlayPublisher publisher;
   final AabInspector inspector;
-  final SharedPreferences prefs;
   final AppController app;
   AppProfile? _profile;
   int _generation = 0;
   DateTime? _lastRefresh;
-
-  String _key(String name, String package) => 'google_play.$package.$name';
 
   void changeProfile(AppProfile? profile) {
     if (identical(profile, _profile)) return;
@@ -127,12 +111,7 @@ class GooglePlayController extends StateNotifier<GooglePlayState> {
     _generation++;
     _lastRefresh = null;
     if (changedPackage) {
-      final pkg = profile?.packageName;
-      state = GooglePlayState(
-        packageName: pkg,
-        track: pkg == null ? 'internal' : prefs.getString(_key('track', pkg)) ?? 'internal',
-        language: pkg == null ? 'zh-CN' : prefs.getString(_key('language', pkg)) ?? 'zh-CN',
-      );
+      state = GooglePlayState(packageName: profile?.packageName);
     } else {
       state = state.copyWith(clearStatus: true, refreshing: false);
     }
@@ -156,32 +135,13 @@ class GooglePlayController extends StateNotifier<GooglePlayState> {
     if (!state.busy) state = state.copyWith(clearFile: true, clearMessage: true);
   }
 
-  Future<void> configure({String? track, String? language, double? fraction, bool clearFraction = false, bool? uploadOnly}) async {
+  Future<void> configure({bool? uploadOnly}) async {
     if (state.busy) return;
-    final nextTrack = track?.trim();
-    if (nextTrack != null && nextTrack.isEmpty) return;
-    final trackChanged = nextTrack != null && nextTrack != state.track;
     state = state.copyWith(
-      track: nextTrack,
-      language: language?.trim(),
-      fraction: fraction,
-      clearFraction: clearFraction || (nextTrack != null && nextTrack != 'production'),
       uploadOnly: uploadOnly,
-      clearStatus: trackChanged,
       clearMessage: true,
       failed: false,
     );
-    final pkg = state.packageName;
-    if (pkg != null) {
-      prefs.setString(_key('track', pkg), state.track);
-      prefs.setString(_key('language', pkg), state.language);
-    }
-    if (trackChanged) {
-      _generation++;
-      _lastRefresh = null;
-      state = state.copyWith(refreshing: false);
-      await refresh(force: true);
-    }
   }
 
   Future<void> refresh({bool force = false}) async {
@@ -191,7 +151,7 @@ class GooglePlayController extends StateNotifier<GooglePlayState> {
     final json = profile?.credential(MarketType.googlePlay).fields['serviceAccountJson'];
     if (profile == null || json == null || json.trim().isEmpty) return;
     final generation = _generation;
-    final options = state.options;
+    const options = GooglePlayReleaseOptions();
     _lastRefresh = DateTime.now();
     state = state.copyWith(refreshing: true);
     ApkStatus status;
@@ -199,7 +159,7 @@ class GooglePlayController extends StateNotifier<GooglePlayState> {
       final result = await publisher.queryTrack(
         packageName: profile.packageName,
         serviceAccountJson: json,
-        options: GooglePlayReleaseOptions(track: options.track, language: options.language),
+        options: options,
       );
       final releases = result.releases;
       final codes = releases.expand((r) => r.versionCodes).toList();

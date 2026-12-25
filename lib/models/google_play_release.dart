@@ -1,7 +1,7 @@
 /// Google Play options are independent of the APK market orchestrator.
 class GooglePlayReleaseOptions {
   const GooglePlayReleaseOptions({
-    this.track = 'internal',
+    this.track = 'production',
     this.language = 'zh-CN',
     this.rolloutFraction,
     this.draft = false,

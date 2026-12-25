@@ -53,10 +53,10 @@ status: draft
 ### 2.2 Google Play
 
 - 使用 Google Play Android Developer API v3，通过服务账号 JSON 授权；需在 Google Cloud 启用 API，在 Play Console 授予相应应用/轨道权限，完成必要应用资料和首次发布准备。
-- 支持内部测试 `internal`、封闭测试 `alpha`、开放测试 `beta`、正式版 `production` 与已有自定义封闭测试轨道 ID；默认内部测试，按应用记住轨道与更新说明语言（默认 `zh-CN`）。
-- Google Play 栏独立选择 AAB、填写更新说明和选择模式。仅上传会保存轨道草稿；发布可提交测试版本或正式版全量/分阶段版本，比例严格大于 0%、小于 100%。正式版提交前确认包名、文件、轨道及比例。
+- 固定发布到正式版 `production`，不提供轨道、更新说明语言（固定 `zh-CN`）或分阶段发布方式选择；本工具用于应用资料已就绪后的发布提效。
+- Google Play 栏独立选择 AAB、填写更新说明和选择模式。仅上传会保存正式版草稿；发布提交正式版全量版本，提交前确认包名、文件与轨道。
 - 已有草稿、进行中或暂停发布时拒绝自动覆盖；已有变更正在审核时拒绝取消原审核。提交结果不明时锁定再次发布，须先在 Console 核实并显式解除锁定；不自动重试或改为跳过审核。
-- 状态卡片展示目标轨道的原始 release 状态，不把 `completed` 等同审核通过/已上架，也不把 `inProgress` 等同审核中。缺少时间/审核结论时不编造，实际可用情况以 Play Console 为准。
+- 状态卡片展示正式版轨道的原始 release 状态，不把 `completed` 等同审核通过/已上架，也不把 `inProgress` 等同审核中。缺少时间/审核结论时不编造，实际可用情况以 Play Console 为准。
 - 选择 AAB 后在本地解析并展示应用图标、文件名、大小、包名、versionName、versionCode；解析失败或包名与当前配置不一致时告警（不阻断）。解析基于 AAB 的 protobuf manifest 与 `base/resources.pb`，详见 §6.2。上传前仍只校验扩展名及基础 ZIP 结构，包名与版本最终由 Google 校验，轨道使用上传返回的 versionCode；该校验不等于验证签名或任意 AAB 的完整有效性。
 - API commit 可能一并送审 Console 中待审的其他变更；操作期间勿在其他客户端或 Console 修改应用。后台入口为 `https://play.google.com/console/`，接入文档为 `https://developers.google.com/android-publisher/getting_started`。
 
@@ -169,7 +169,7 @@ SubmitResult { ok, error }
 
 - **配置(非敏感)**:`path_provider` 定位 macOS Application Support 目录,存 JSON(`app_profiles.json`),记录包名列表、应用名与各市场非敏感字段。
 - **敏感凭证**:独立文件 `market_credentials.json`(同在 Application Support 目录,按包名/市场组织),首次加载时与明文字段合并;**当前为明文存储,未走 Keychain**(原因见 §3.a 安全说明)。配置文件导入/导出为单独的单包 JSON,格式见 §3.a。
-- **轻量首选项**:`shared_preferences` 存 `last_selected_package`、国内市场 `upload_only`、`last_apk_dir`、Google Play 独立的 `last_aab_dir`，以及 `google_play.<包名>.track/language`；不持久化文件、更新说明、分阶段比例或 Google Play 上传模式。
+- **轻量首选项**:`shared_preferences` 存 `last_selected_package`、国内市场 `upload_only`、`last_apk_dir`、Google Play 独立的 `last_aab_dir`；不持久化文件、更新说明或 Google Play 上传模式。
 - **运行日志**:`Application Support/logs/yyyy-MM-dd.log`。
 
 ---
@@ -375,5 +375,5 @@ abstract class MarketClient {
 ## 12. 验证边界
 
 - 测试入口为 `flutter test`；本地模拟测试及编译不等于市场线上联调，不保留历史用例数量/全绿声明作为当前验证结论。
-- 现有测试涉及市场查询映射、凭证与配置迁移、组件展示、日志文件/zip、APK 图标与 AAB protobuf 解析等；国内五市场客户端测试主要验证查询，不代表已覆盖完整上传/提审链路。Google Play 模拟 HTTP 测试覆盖 edit 查询/清理、AAB 上传、轨道草稿与全量/分阶段提交、冲突和不确定提交保护；没有验证真实账号权限、审核或线上上架。日志文件测试也不等于 HTTP 脱敏规则已获验证。
+- 现有测试涉及市场查询映射、凭证与配置迁移、组件展示、日志文件/zip、APK 图标与 AAB protobuf 解析等；国内五市场客户端测试主要验证查询，不代表已覆盖完整上传/提审链路。Google Play 模拟 HTTP 测试覆盖 edit 查询/清理、AAB 上传、正式版草稿与全量提交、冲突和不确定提交保护（发布器保留通用轨道/分阶段参数测试）；没有验证真实账号权限、审核或线上上架。日志文件测试也不等于 HTTP 脱敏规则已获验证。
 - 文档图谱以 [apk-market-architecture](architecture.md) 为架构入口，各模块记录实际边界和已知实现限制；草稿状态不代表新增产品承诺。

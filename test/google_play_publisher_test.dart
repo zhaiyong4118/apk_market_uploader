@@ -143,7 +143,7 @@ void main() {
       ];
     final status = await query(server);
     expect(status.found, isTrue);
-    expect(status.track, 'internal');
+    expect(status.track, 'production');
     expect(status.releases.map((r) => r.status), ['draft', 'completed', 'inProgress', 'halted', 'futureState']);
     expect(status.releases.first.name, 'Version');
     expect(status.releases.first.versionCodes, ['12', '13']);
@@ -178,7 +178,7 @@ void main() {
       final result = await publish(server, uploadOnly: draft);
       expect(result.status, draft ? 'draft' : 'completed');
       expect(result.versionCode, 765);
-      expect(result.track, 'internal');
+      expect(result.track, 'production');
       expect(server.methods, ['POST', 'GET', 'POST', 'PUT', 'POST']);
       final release = (server.updated!['releases'] as List).single as Map;
       expect(release['status'], result.status);
@@ -327,7 +327,7 @@ void main() {
       const GooglePlayReleaseOptions(track: ' '),
       const GooglePlayReleaseOptions(language: 'zh_CN'),
       const GooglePlayReleaseOptions(language: ''),
-      const GooglePlayReleaseOptions(rolloutFraction: 0.1),
+      const GooglePlayReleaseOptions(track: 'internal', rolloutFraction: 0.1),
       for (final value in [0.0, 1.0, -0.1, double.nan, double.infinity]) GooglePlayReleaseOptions(track: 'production', rolloutFraction: value),
     ]) {
       expect(options.validate, throwsA(isA<GooglePlayPublisherException>()));

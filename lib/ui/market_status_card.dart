@@ -83,7 +83,7 @@ class MarketStatusCard extends ConsumerWidget {
               const Padding(
                 padding: EdgeInsets.only(bottom: 8),
                 child: Text(
-                  '目标轨道见右侧 Google Play 栏。轨道状态不代表审核结果，审核及实际可用情况以 Play Console 为准。',
+                  'Google Play 固定发布到正式版（production）轨道。轨道状态不代表审核结果，审核及实际可用情况以 Play Console 为准。',
                   style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
                 ),
               ),

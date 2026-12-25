@@ -117,7 +117,7 @@ final Map<MarketType, MarketInfo> kMarkets = {
       '下载 JSON 密钥：在服务账号列表点进刚创建的账号 →「密钥」页签 →「添加密钥 → 创建新密钥」，类型选「JSON」后点「创建」，浏览器下载的 .json 文件就是服务账号密钥（只能下载一次，妥善保存）。',
       '关联 Cloud 项目：打开 Play Console →「设置 → API 访问权限」，确认已关联第 1 步启用 API 的同一个 Google Cloud 项目；未关联时按页面提示链接。',
       '授权服务账号：Play Console →「用户和权限 → 邀请新用户」，邮箱填写 JSON 中的 client_email；在「应用权限」选择目标应用（或所有应用），勾选「查看应用信息」及「管理测试轨道/管理生产轨道/管理应用」等发布权限，保存邀请。',
-      '回到本工具点击「导入服务账号 JSON」选择下载的 JSON，保存后即可刷新轨道状态并在右侧 Google Play 栏上传 AAB。',
+      '回到本工具点击「导入服务账号 JSON」选择下载的 JSON，保存后即可刷新正式版状态并在右侧 Google Play 栏上传 AAB。',
     ],
     guidePitfalls: const [
       '在 Google Cloud Console「API 和服务 → 库」中要搜并启用的是「Google Play Android Developer API」（即 Android Publisher API，服务名 androidpublisher.googleapis.com），名称不是 Android Publisher API；启用后可在「已启用的 API 和服务」中核对，并在左上角确认选中了正确的项目。搜错名称、启用错项目或未启用都会导致 403。',
@@ -125,7 +125,7 @@ final Map<MarketType, MarketInfo> kMarkets = {
       '只启用了 API 但没有在 Play Console 邀请服务账号、或邀请时未勾选目标应用权限，都会返回 403；邀请后权限生效可能有几分钟延迟。',
       '先在 Play Console 创建应用并完成必要的应用资料与首次发布准备，否则上传会因应用未就绪被拒绝。',
       '换用其它 Google Cloud 项目或重新创建服务账号后，需重新下载对应的 JSON 并在 Play Console 授权新邮箱，不要混用旧项目密钥。',
-      '本工具 Google Play 栏仅接收 AAB，与国内市场 APK 发布相互独立；轨道状态不等于审核结果，审核、托管发布和实际可用情况以 Play Console 为准。',
+      '本工具 Google Play 栏仅接收 AAB 并固定发布到正式版（production），与国内市场 APK 发布相互独立；轨道状态不等于审核结果，审核、托管发布和实际可用情况以 Play Console 为准。',
       '密钥当前未加密存储，导出的应用配置包含密钥，请妥善保管。不要导入不可信的 JSON。',
     ],
   ),

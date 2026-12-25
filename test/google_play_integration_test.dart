@@ -182,7 +182,7 @@ void main() {
     // Controller checks extension/length; ZIP validation belongs to publisher
     // unit tests. No real application bundle is uploaded here.
     aab = File('${dir.path}/local.aab')..writeAsBytesSync([1, 2, 3]);
-    play = GooglePlayController(publisher: publisher, prefs: prefs, app: app, profile: first);
+    play = GooglePlayController(publisher: publisher, app: app, profile: first);
     await _tick();
   });
 
@@ -233,28 +233,23 @@ void main() {
     expect(app.state.selectedMarkets, {MarketType.honor});
   });
 
-  test('package switch clears Play file and restores per-package track/language', () async {
-    await play.configure(track: 'production', language: 'en-US', fraction: .2, uploadOnly: true);
+  test('package switch clears Play file and keeps fixed production defaults', () async {
+    await play.configure(uploadOnly: true);
     await play.pickAab(aab.path);
     play.changeProfile(second);
     await _tick();
     expect(play.state.packageName, second.packageName);
     expect(play.state.path, isNull);
     expect(play.state.size, isNull);
-    expect(play.state.track, 'internal');
+    expect(play.state.track, 'production');
     expect(play.state.language, 'zh-CN');
-    expect(play.state.fraction, isNull);
     expect(play.state.uploadOnly, isFalse);
-    await play.configure(track: 'closed-qa', language: 'ja-JP');
+    await play.pickAab(aab.path);
     play.changeProfile(first);
     await _tick();
     expect(play.state.track, 'production');
-    expect(play.state.language, 'en-US');
+    expect(play.state.language, 'zh-CN');
     expect(play.state.path, isNull);
-    play.changeProfile(second);
-    await _tick();
-    expect(play.state.track, 'closed-qa');
-    expect(play.state.language, 'ja-JP');
   });
 
   test('completed remains raw status, with preferred-language notes and no review claim', () async {
@@ -299,35 +294,8 @@ void main() {
     expect(play.state.refreshing, isFalse);
   });
 
-  test('late old-track query discarded even after new-track response arrives', () async {
-    publisher.holdQueries = true;
-    final oldRefresh = play.refresh(force: true);
-    final old = publisher.queries.last;
-    final configuration = play.configure(track: 'beta');
-    final current = publisher.queries.last;
-    expect(current.options.track, 'beta');
-    current.result.complete(
-      const GooglePlayTrackStatus(
-        track: 'beta',
-        releases: [GooglePlayRelease(status: 'inProgress')],
-      ),
-    );
-    await configuration;
-    old.result.complete(
-      const GooglePlayTrackStatus(
-        track: 'internal',
-        releases: [GooglePlayRelease(status: 'completed')],
-      ),
-    );
-    await oldRefresh;
-    expect(play.state.track, 'beta');
-    expect(play.state.status!.rawStatus, 'inProgress');
-    expect(play.state.refreshing, isFalse);
-  });
-
-  test('publishing locks profile/credentials, ignores duplicate, passes notes and rollout', () async {
+  test('publishing locks profile/credentials, ignores duplicate, passes notes', () async {
     await play.pickAab(aab.path);
-    await play.configure(track: 'production', language: 'en-US', fraction: .25);
     final pending = play.publish('Play release notes');
     expect(play.state.busy, isTrue);
     expect(app.state.playUploading, isTrue);
@@ -339,7 +307,6 @@ void main() {
     await expectLater(app.deleteProfile(first.packageName), throwsStateError);
     expect(repo.writes, 0);
     await play.publish('duplicate');
-    await play.configure(track: 'beta', uploadOnly: true);
     play.clearFile();
     expect(publisher.publishes, hasLength(1));
     final call = publisher.publishes.single;
@@ -348,11 +315,11 @@ void main() {
     expect(call.path, aab.path);
     expect(call.notes, 'Play release notes');
     expect(call.options.track, 'production');
-    expect(call.options.language, 'en-US');
-    expect(call.options.rolloutFraction, .25);
+    expect(call.options.language, 'zh-CN');
+    expect(call.options.rolloutFraction, isNull);
     expect(call.options.draft, isFalse);
     expect(call.uploadOnly, isFalse);
-    call.result.complete(const GooglePlayPublishResult(track: 'production', versionCode: 42, status: 'inProgress'));
+    call.result.complete(const GooglePlayPublishResult(track: 'production', versionCode: 42, status: 'completed'));
     await pending;
     expect(play.state.busy, isFalse);
     expect(app.state.playUploading, isFalse);
@@ -374,7 +341,7 @@ void main() {
     expect(play.state.busy, isFalse);
     expect(app.state.playUploading, isFalse);
     await play.refresh(force: true);
-    await play.configure(language: 'en-US', uploadOnly: true);
+    await play.configure(uploadOnly: true);
     await play.publish('must not retry');
     expect(publisher.publishes, hasLength(1));
     expect(play.state.uncertainCommit, isTrue);
@@ -385,7 +352,7 @@ void main() {
     final call = publisher.publishes.last;
     expect(call.uploadOnly, isTrue);
     expect(call.options.draft, isTrue);
-    call.result.complete(const GooglePlayPublishResult(track: 'internal', versionCode: 43, status: 'draft'));
+    call.result.complete(const GooglePlayPublishResult(track: 'production', versionCode: 43, status: 'draft'));
     await retry;
     expect(play.state.message, contains('草稿已保存'));
   });
@@ -409,16 +376,6 @@ void main() {
     publisher.publishes.last.result.completeError(const GooglePlayPublisherException('safe error'));
     await retry;
     expect(play.state.message, 'safe error');
-  });
-
-  test('invalid rollout rejected before publisher or app busy state', () async {
-    await play.pickAab(aab.path);
-    await play.configure(track: 'production', fraction: 1);
-    await play.publish('notes');
-    expect(publisher.publishes, isEmpty);
-    expect(play.state.failed, isTrue);
-    expect(play.state.busy, isFalse);
-    expect(app.state.playUploading, isFalse);
   });
 
   test('service account JSON split persistence and import/export round trip', () async {
@@ -454,7 +411,6 @@ void main() {
       await app.pickApk('virtual.apk');
       app.setUploadOnly(true);
       await play.pickAab(aab.path);
-      await play.configure(track: 'production', fraction: 0.1);
     });
     await tester.pumpWidget(
       ProviderScope(
@@ -490,12 +446,8 @@ void main() {
     final googleNotes = find.byKey(const ValueKey('google_play_notes'));
     await tester.ensureVisible(googleNotes);
     await tester.enterText(googleNotes, 'Google Play 更新说明内容');
-    final language = find.byWidgetPredicate((w) => w is TextField && w.decoration?.labelText == '更新说明语言');
-    await tester.ensureVisible(language);
-    await tester.enterText(language, 'en-US');
-    final fraction = find.byWidgetPredicate((w) => w is TextField && w.decoration?.labelText == '发布比例（%）');
-    await tester.ensureVisible(fraction);
-    await tester.enterText(fraction, '25');
+    expect(find.text('发布设置'), findsNothing);
+    expect(find.byType(DropdownButtonFormField<String>), findsNothing);
 
     late Future<void> pending;
     await tester.runAsync(() async {
@@ -517,14 +469,13 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
     expect(tester.state(find.byType(GooglePlayPanel)), same(googleState));
     expect(tester.widget<TextField>(googleNotes).controller!.text, 'Google Play 更新说明内容');
-    expect(tester.widget<TextField>(fraction).controller!.text, '25');
     expect(play.state.path, aab.path);
     expect(play.state.track, 'production');
-    expect(play.state.language, 'en-US');
+    expect(play.state.language, 'zh-CN');
     expect(play.state.uploadOnly, isFalse);
     expect(publisher.publishes, hasLength(1));
     await tester.runAsync(() async {
-      publisher.publishes.single.result.complete(const GooglePlayPublishResult(track: 'production', versionCode: 8, status: 'inProgress'));
+      publisher.publishes.single.result.complete(const GooglePlayPublishResult(track: 'production', versionCode: 8, status: 'completed'));
       await pending;
     });
     await tester.pumpAndSettle();
@@ -551,7 +502,9 @@ void main() {
     expect(find.text('拖入 AAB 或点击选择文件'), findsOneWidget);
     expect(find.textContaining('仅支持 .aab'), findsOneWidget);
     expect(find.text('提交到 Google Play 的版本说明，建议填写'), findsOneWidget);
-    expect(find.text('发布设置'), findsOneWidget);
+    expect(find.text('发布设置'), findsNothing);
+    expect(play.state.track, 'production');
+    expect(play.state.language, 'zh-CN');
     final submit = find.widgetWithText(FilledButton, '上传 AAB 并提交发布');
     expect(tester.widget<FilledButton>(submit).onPressed, isNull);
     await tester.ensureVisible(find.text('仅上传到草稿'));
@@ -564,58 +517,8 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('switching staged production to a typed custom track clears rollout before direct publish', (tester) async {
-    await tester.runAsync(() async {
-      await play.pickAab(aab.path);
-      await play.configure(track: 'production', fraction: 0.1);
-    });
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          prefsProvider.overrideWithValue(prefs),
-          appControllerProvider.overrideWith((ref) => app),
-          googlePlayControllerProvider.overrideWith((ref) => play),
-        ],
-        child: const MaterialApp(
-          home: Scaffold(body: SingleChildScrollView(child: GooglePlayPanel())),
-        ),
-      ),
-    );
-    final track = find.byType(DropdownButtonFormField<String>);
-    await tester.ensureVisible(track);
-    await tester.tap(track);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('自定义已有封闭测试轨道').last);
-    await tester.pumpAndSettle();
-    final custom = find.byWidgetPredicate((w) => w is TextField && w.decoration?.labelText == '已有轨道 ID');
-    await tester.ensureVisible(custom);
-    await tester.enterText(custom, 'team-closed');
-    final submit = find.widgetWithText(FilledButton, '上传 AAB 并提交发布');
-    await tester.ensureVisible(submit);
-    await tester.runAsync(() => tester.tap(submit));
-    await tester.pump();
-    await tester.pump();
-    expect(publisher.publishes, hasLength(1));
-    final call = publisher.publishes.single;
-    expect(call.options.track, 'team-closed');
-    expect(call.options.rolloutFraction, isNull);
-    expect(play.state.fraction, isNull);
-    await tester.runAsync(() async {
-      call.result.complete(const GooglePlayPublishResult(track: 'team-closed', versionCode: 8, status: 'completed'));
-      await _tick();
-      await AppLogger.instance.flush();
-    });
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
-    await tester.runAsync(() => AppLogger.instance.flush());
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
-
-  testWidgets('production confirmation can cancel without submitting and shows package/file/fraction', (tester) async {
-    await tester.runAsync(() async {
-      await play.pickAab(aab.path);
-      await play.configure(track: 'production', fraction: 0.1);
-    });
+  testWidgets('production confirmation can cancel without submitting and shows package/file/track', (tester) async {
+    await tester.runAsync(() => play.pickAab(aab.path));
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -635,7 +538,8 @@ void main() {
     expect(find.text('确认 Google Play 正式版发布'), findsOneWidget);
     expect(find.textContaining('包名：com.example.first'), findsOneWidget);
     expect(find.textContaining('文件：local.aab'), findsOneWidget);
-    expect(find.textContaining('分阶段 10.00%'), findsOneWidget);
+    expect(find.textContaining('轨道：production（正式版）'), findsOneWidget);
+    expect(find.textContaining('方式：全量发布'), findsOneWidget);
     expect(publisher.publishes, isEmpty);
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();

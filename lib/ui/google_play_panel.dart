@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/market_type.dart';
@@ -12,7 +12,9 @@ import 'market_credential_dialog.dart';
 import 'theme.dart';
 
 class GooglePlayPanel extends ConsumerStatefulWidget {
-  const GooglePlayPanel({super.key});
+  const GooglePlayPanel({super.key, this.active = true});
+
+  final bool active;
 
   @override
   ConsumerState<GooglePlayPanel> createState() => _GooglePlayPanelState();
@@ -159,9 +161,9 @@ class _GooglePlayPanelState extends ConsumerState<GooglePlayPanel> {
                   label: const Text('配置 Google Play 服务账号'),
                 ),
               DropTarget(
-                onDragEntered: state.busy ? null : (_) => setState(() => _dragging = true),
+                onDragEntered: state.busy || !widget.active ? null : (_) => setState(() => _dragging = true),
                 onDragExited: (_) => setState(() => _dragging = false),
-                onDragDone: state.busy
+                onDragDone: state.busy || !widget.active
                     ? null
                     : (detail) {
                         setState(() => _dragging = false);

@@ -18,7 +18,7 @@ parent: apk-market-architecture
 
 ## 发布编排
 
-编排器接收配置、市场列表、APK、模式、更新说明及任务回调；只处理凭证齐全的目标，不修改凭证或应用状态。每市场按上传结果决定是否提审，失败停在当前市场，其他市场继续；支持仅上传的市场才可真正跳过提审。
+编排器接收配置、市场列表、APK、模式、更新说明及任务回调；入口拒绝 Google Play 或非 `.apk` 路径，Google Play 使用独立 AAB 用例；只处理凭证齐全的目标，不修改凭证或应用状态。每市场按上传结果决定是否提审，失败停在当前市场，其他市场继续；支持仅上传的市场才可真正跳过提审。
 
 回调描述阶段变化而非字节级进度；当前依次发出 uploading、submitting（需要时）、success/failed，不代表 `UploadState` 每个枚举值都会被发出。调用者负责把回调合并到界面快照，编排器本身不负责刷新状态查询。
 
@@ -32,4 +32,4 @@ parent: apk-market-architecture
 
 ## 验证边界
 
-`test/apk_icon_extractor_test.dart` 验证资源解析与图标兜底，`test/app_logger_test.dart` 验证日志追加/导出；它们不构成任意 APK、并发发布或端到端市场操作的证明。本次未执行应用测试。
+`test/apk_icon_extractor_test.dart` 验证资源解析与图标兜底，`test/app_logger_test.dart` 验证日志追加/导出；它们不构成任意 APK、并发发布或端到端市场操作的证明。Google Play 不使用此处的 APK 解析或摘要编排。

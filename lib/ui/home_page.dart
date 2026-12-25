@@ -27,41 +27,72 @@ class HomePage extends ConsumerWidget {
   }
 }
 
-class _MainPane extends StatelessWidget {
+enum _PublishTarget {
+  domestic('国内市场', kApkMarkets),
+  googlePlay('Google Play', [MarketType.googlePlay]);
+
+  const _PublishTarget(this.label, this.markets);
+  final String label;
+  final List<MarketType> markets;
+}
+
+class _MainPane extends StatefulWidget {
   const _MainPane({required this.profile});
   final AppProfile profile;
 
   @override
+  State<_MainPane> createState() => _MainPaneState();
+}
+
+class _MainPaneState extends State<_MainPane> {
+  int _selected = 0;
+
+  @override
   Widget build(BuildContext context) {
+    final profile = widget.profile;
     final configured = profile.configuredMarkets.length;
     final incomplete = kAllMarkets.where((m) => profile.credential(m).isIncomplete).length;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _Header(
-          profile: profile,
-          configured: configured,
-          incomplete: incomplete,
-        ),
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, c) {
-              final leftWidth = c.maxWidth < 1100 ? 400.0 : 460.0;
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(
-                    width: leftWidth,
-                    child: _StatusPane(profile: profile),
-                  ),
-                  const VerticalDivider(width: 1, thickness: 1),
-                  const Expanded(child: _PublishPane()),
-                ],
-              );
-            },
+    return DefaultTabController(
+      length: _PublishTarget.values.length,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _Header(profile: profile, configured: configured, incomplete: incomplete),
+          Material(
+            color: AppColors.surface,
+            child: TabBar(
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
+              onTap: (index) => setState(() => _selected = index),
+              tabs: [for (final target in _PublishTarget.values) Tab(text: target.label)],
+            ),
           ),
-        ),
-      ],
+          Expanded(
+            child: IndexedStack(
+              index: _selected,
+              children: [
+                for (final target in _PublishTarget.values)
+                  LayoutBuilder(
+                    key: ValueKey(target),
+                    builder: (context, c) => Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SizedBox(
+                          width: c.maxWidth < 1100 ? 400 : 460,
+                          child: _StatusPane(profile: profile, target: target),
+                        ),
+                        const VerticalDivider(width: 1, thickness: 1),
+                        Expanded(
+                          child: _PublishPane(target: target, active: target.index == _selected),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -78,12 +109,13 @@ void _snackCooldown(BuildContext context) {
 
 /// 左侧:市场状态纵向列表(顶部带刷新按钮)。
 class _StatusPane extends ConsumerWidget {
-  const _StatusPane({required this.profile});
+  const _StatusPane({required this.profile, required this.target});
   final AppProfile profile;
+  final _PublishTarget target;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final refreshing = ref.watch(appControllerProvider).refreshingStatus;
+    final refreshing = target == _PublishTarget.googlePlay ? ref.watch(googlePlayControllerProvider).refreshing : ref.watch(appControllerProvider).refreshingStatus;
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 22, 20, 32),
       child: Column(
@@ -98,13 +130,16 @@ class _StatusPane extends ConsumerWidget {
                 onPressed: refreshing
                     ? null
                     : () {
+                        if (target == _PublishTarget.googlePlay) {
+                          ref.read(googlePlayControllerProvider.notifier).refresh();
+                          return;
+                        }
                         final ctrl = ref.read(appControllerProvider.notifier);
                         if (!ctrl.canRefreshAll()) {
                           _snackCooldown(context);
                           return;
                         }
                         ctrl.refreshStatuses();
-                        ref.read(googlePlayControllerProvider.notifier).refresh();
                       },
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(0, 32),
@@ -123,7 +158,7 @@ class _StatusPane extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 12),
-          _StatusList(profile: profile),
+          _StatusList(profile: profile, markets: target.markets),
         ],
       ),
     );
@@ -132,32 +167,26 @@ class _StatusPane extends ConsumerWidget {
 
 /// 右侧:发布 APK、更新说明、发布市场与上传操作。
 class _PublishPane extends ConsumerWidget {
-  const _PublishPane();
+  const _PublishPane({required this.target, required this.active});
+  final _PublishTarget target;
+  final bool active;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final pkg = ref.watch(appControllerProvider.select((s) => s.selectedPackageName));
+    final domestic = target == _PublishTarget.domestic;
     return SingleChildScrollView(
+      key: PageStorageKey(target),
       padding: const EdgeInsets.fromLTRB(24, 22, 28, 36),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SectionHeading(
-            title: '发布 APK',
-            subtitle: '拖入安装包，选择目标市场后一键分发',
+          SectionHeading(
+            title: domestic ? '发布 APK' : '发布 Google Play',
+            subtitle: domestic ? '拖入安装包，选择目标市场后一键分发' : '独立上传 AAB，保存草稿或提交测试/正式发布',
           ),
           const SizedBox(height: 12),
-          const UploadPanel(),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 24),
-            child: Divider(height: 1),
-          ),
-          const SectionHeading(
-            title: '发布 Google Play',
-            subtitle: '独立上传 AAB，保存草稿或提交测试/正式发布',
-          ),
-          const SizedBox(height: 12),
-          GooglePlayPanel(key: ValueKey(pkg)),
+          if (domestic) UploadPanel(active: active) else GooglePlayPanel(key: ValueKey(pkg), active: active),
         ],
       ),
     );
@@ -459,8 +488,9 @@ class _PkgPill extends StatelessWidget {
 }
 
 class _StatusList extends StatelessWidget {
-  const _StatusList({required this.profile});
+  const _StatusList({required this.profile, required this.markets});
   final AppProfile profile;
+  final List<MarketType> markets;
 
   @override
   Widget build(BuildContext context) {
@@ -472,9 +502,9 @@ class _StatusList extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final m in kAllMarkets)
+            for (final m in markets)
               Padding(
-                padding: EdgeInsets.only(bottom: m == kAllMarkets.last ? 0 : 12),
+                padding: EdgeInsets.only(bottom: m == markets.last ? 0 : 12),
                 child: MarketStatusCard(
                   market: m,
                   status: m == MarketType.googlePlay ? play.status : statuses[m],

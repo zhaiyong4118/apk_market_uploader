@@ -17,7 +17,9 @@ import 'widgets.dart';
 
 /// 上传面板:拖拽/选择 APK + 更新说明 + 选择市场与模式 + 上传进度。
 class UploadPanel extends ConsumerStatefulWidget {
-  const UploadPanel({super.key});
+  const UploadPanel({super.key, this.active = true});
+
+  final bool active;
 
   @override
   ConsumerState<UploadPanel> createState() => _UploadPanelState();
@@ -51,6 +53,7 @@ class _UploadPanelState extends ConsumerState<UploadPanel> {
   }
 
   Future<void> _acceptDrops(DropDoneDetails detail) async {
+    if (!widget.active) return;
     final paths = detail.files.map((e) => e.path).toList(growable: false);
     if (paths.isEmpty) return;
     final apk = paths.firstWhere(
@@ -70,8 +73,7 @@ class _UploadPanelState extends ConsumerState<UploadPanel> {
 
   void _snack(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 2)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 2)));
   }
 
   @override
@@ -80,8 +82,7 @@ class _UploadPanelState extends ConsumerState<UploadPanel> {
     final controller = ref.read(appControllerProvider.notifier);
     final profile = state.selectedProfile;
     final selectedCount = state.uploadableSelectedMarkets.length;
-    final canBulkToggle =
-        state.selectableMarkets.isNotEmpty && !state.uploading;
+    final canBulkToggle = state.selectableMarkets.isNotEmpty && !state.uploading;
 
     return Card(
       child: Padding(
@@ -90,7 +91,9 @@ class _UploadPanelState extends ConsumerState<UploadPanel> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             DropTarget(
-              onDragEntered: (_) => setState(() => _dragging = true),
+              onDragEntered: (_) {
+                if (widget.active) setState(() => _dragging = true);
+              },
               onDragExited: (_) => setState(() => _dragging = false),
               onDragDone: (d) {
                 if (_dragging) setState(() => _dragging = false);
@@ -134,8 +137,7 @@ class _UploadPanelState extends ConsumerState<UploadPanel> {
               onChanged: controller.setUpdateDesc,
               decoration: const InputDecoration(
                 hintText: '本次版本更新内容…',
-                contentPadding:
-                    EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
               ),
             ),
             const SizedBox(height: 20),
@@ -152,8 +154,7 @@ class _UploadPanelState extends ConsumerState<UploadPanel> {
                 const SizedBox(width: 8),
                 Text(
                   '已选 $selectedCount 个',
-                  style: const TextStyle(
-                      fontSize: 11.5, color: AppColors.textTertiary),
+                  style: const TextStyle(fontSize: 11.5, color: AppColors.textTertiary),
                 ),
                 const Spacer(),
                 _BulkAction(
@@ -165,8 +166,7 @@ class _UploadPanelState extends ConsumerState<UploadPanel> {
                 _BulkAction(
                   icon: Icons.flip_to_back,
                   label: '反选',
-                  onTap:
-                      canBulkToggle ? controller.invertMarketSelection : null,
+                  onTap: canBulkToggle ? controller.invertMarketSelection : null,
                 ),
               ],
             ),
@@ -192,14 +192,11 @@ class _UploadPanelState extends ConsumerState<UploadPanel> {
               children: [
                 _ModeSelector(
                   uploadOnly: state.uploadOnly,
-                  onChanged:
-                      state.uploading ? null : controller.setUploadOnly,
+                  onChanged: state.uploading ? null : controller.setUploadOnly,
                 ),
                 const Spacer(),
                 FilledButton.icon(
-                  onPressed: state.canUpload && !state.uploading
-                      ? () => _start(controller)
-                      : null,
+                  onPressed: state.canUpload && !state.uploading ? () => _start(controller) : null,
                   icon: state.uploading
                       ? const SizedBox(
                           width: 14,
@@ -211,9 +208,7 @@ class _UploadPanelState extends ConsumerState<UploadPanel> {
                         )
                       : const Icon(Icons.send_rounded, size: 15),
                   label: Text(
-                    state.uploading
-                        ? '上传中…'
-                        : (state.uploadOnly ? '开始上传' : '上传并提交审核'),
+                    state.uploading ? '上传中…' : (state.uploadOnly ? '开始上传' : '上传并提交审核'),
                   ),
                 ),
               ],
@@ -330,16 +325,12 @@ class _ApkInfoCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final mismatch = apk.packageName != null &&
-        profilePackage != null &&
-        apk.packageName != profilePackage;
+    final mismatch = apk.packageName != null && profilePackage != null && apk.packageName != profilePackage;
     return AnimatedContainer(
       duration: const Duration(milliseconds: 140),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: dragging
-            ? AppColors.primarySoft.withValues(alpha: 0.45)
-            : AppColors.surfaceMuted,
+        color: dragging ? AppColors.primarySoft.withValues(alpha: 0.45) : AppColors.surfaceMuted,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: dragging ? AppColors.primary : AppColors.border,
@@ -357,9 +348,7 @@ class _ApkInfoCard extends StatelessWidget {
                 alignment: Alignment.center,
                 clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
-                  color: apk.iconBackgroundColor != null
-                      ? Color(apk.iconBackgroundColor!)
-                      : AppColors.primarySoft,
+                  color: apk.iconBackgroundColor != null ? Color(apk.iconBackgroundColor!) : AppColors.primarySoft,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: apk.iconBytes != null
@@ -401,8 +390,7 @@ class _ApkInfoCard extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(
                       '${apk.displaySize} · ${apk.versionName ?? '未知版本'}',
-                      style: const TextStyle(
-                          fontSize: 11.5, color: AppColors.textTertiary),
+                      style: const TextStyle(fontSize: 11.5, color: AppColors.textTertiary),
                     ),
                   ],
                 ),
@@ -423,12 +411,14 @@ class _ApkInfoCard extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                  flex: 5,
-                  child: _MetaBox(label: '包名', value: apk.packageName)),
+                flex: 5,
+                child: _MetaBox(label: '包名', value: apk.packageName),
+              ),
               const SizedBox(width: 8),
               Expanded(
-                  flex: 3,
-                  child: _MetaBox(label: 'versionName', value: apk.versionName)),
+                flex: 3,
+                child: _MetaBox(label: 'versionName', value: apk.versionName),
+              ),
               const SizedBox(width: 8),
               Expanded(
                 flex: 2,
@@ -455,8 +445,7 @@ class _ApkInfoCard extends StatelessWidget {
             _Banner(
               color: AppColors.warning,
               icon: Icons.warning_amber_rounded,
-              text:
-                  'APK 包名（${apk.packageName}）与当前配置（$profilePackage）不一致，仍会上传到当前配置的市场。',
+              text: 'APK 包名（${apk.packageName}）与当前配置（$profilePackage）不一致，仍会上传到当前配置的市场。',
             ),
         ],
       ),
@@ -650,9 +639,7 @@ class _MarketTile extends StatelessWidget {
     final usable = configured && !disabledByMode;
     final isSelected = selected && usable;
 
-    final VoidCallback? onTap = usable
-        ? () => onToggle(!isSelected)
-        : (!configured && !disabledByMode ? onConfigure : null);
+    final VoidCallback? onTap = usable ? () => onToggle(!isSelected) : (!configured && !disabledByMode ? onConfigure : null);
 
     final String tip;
     if (incomplete) {
@@ -676,16 +663,10 @@ class _MarketTile extends StatelessWidget {
             duration: const Duration(milliseconds: 140),
             padding: const EdgeInsets.fromLTRB(8, 6, 10, 6),
             decoration: BoxDecoration(
-              color: isSelected
-                  ? AppColors.primarySoft
-                  : (usable ? AppColors.surface : AppColors.surfaceMuted),
+              color: isSelected ? AppColors.primarySoft : (usable ? AppColors.surface : AppColors.surfaceMuted),
               borderRadius: BorderRadius.circular(9),
               border: Border.all(
-                color: isSelected
-                    ? AppColors.primary
-                    : (incomplete
-                        ? AppColors.warning.withValues(alpha: 0.6)
-                        : AppColors.border),
+                color: isSelected ? AppColors.primary : (incomplete ? AppColors.warning.withValues(alpha: 0.6) : AppColors.border),
                 width: isSelected ? 1.4 : 1,
               ),
             ),
@@ -703,8 +684,7 @@ class _MarketTile extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
-                    color:
-                        usable ? AppColors.textPrimary : AppColors.textSecondary,
+                    color: usable ? AppColors.textPrimary : AppColors.textSecondary,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -733,15 +713,11 @@ class _CheckMark extends StatelessWidget {
         shape: BoxShape.circle,
         color: selected ? AppColors.primary : Colors.transparent,
         border: Border.all(
-          color: selected
-              ? AppColors.primary
-              : (usable ? AppColors.borderStrong : AppColors.border),
+          color: selected ? AppColors.primary : (usable ? AppColors.borderStrong : AppColors.border),
           width: 1.5,
         ),
       ),
-      child: selected
-          ? const Icon(Icons.check, size: 11, color: Colors.white)
-          : null,
+      child: selected ? const Icon(Icons.check, size: 11, color: Colors.white) : null,
     );
   }
 }
@@ -763,8 +739,7 @@ class _ModeSelector extends StatelessWidget {
         ],
         selected: {uploadOnly},
         showSelectedIcon: false,
-        onSelectionChanged:
-            onChanged == null ? null : (s) => onChanged!(s.first),
+        onSelectionChanged: onChanged == null ? null : (s) => onChanged!(s.first),
         style: ButtonStyle(
           visualDensity: VisualDensity.compact,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -784,9 +759,7 @@ class _ModeSelector extends StatelessWidget {
             if (states.contains(WidgetState.disabled)) {
               return AppColors.surfaceMuted;
             }
-            return states.contains(WidgetState.selected)
-                ? AppColors.primarySoft
-                : AppColors.surface;
+            return states.contains(WidgetState.selected) ? AppColors.primarySoft : AppColors.surface;
           }),
           foregroundColor: WidgetStateProperty.resolveWith((states) {
             if (states.contains(WidgetState.selected)) {
@@ -807,8 +780,7 @@ class _TaskRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final failed = task.state == UploadState.failed;
-    final running = task.state == UploadState.uploading ||
-        task.state == UploadState.submitting;
+    final running = task.state == UploadState.uploading || task.state == UploadState.submitting;
     final msg = task.message ?? task.state.label;
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
@@ -878,19 +850,15 @@ class _StateIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return switch (state) {
-      UploadState.success =>
-        const Icon(Icons.check_circle, size: 16, color: AppColors.success),
-      UploadState.failed =>
-        const Icon(Icons.error, size: 16, color: AppColors.danger),
-      UploadState.idle => const Icon(Icons.radio_button_unchecked,
-          size: 16, color: AppColors.textTertiary),
-      UploadState.uploaded => const Icon(Icons.check_circle_outline,
-          size: 16, color: AppColors.primary),
+      UploadState.success => const Icon(Icons.check_circle, size: 16, color: AppColors.success),
+      UploadState.failed => const Icon(Icons.error, size: 16, color: AppColors.danger),
+      UploadState.idle => const Icon(Icons.radio_button_unchecked, size: 16, color: AppColors.textTertiary),
+      UploadState.uploaded => const Icon(Icons.check_circle_outline, size: 16, color: AppColors.primary),
       UploadState.uploading || UploadState.submitting => const SizedBox(
-          width: 14,
-          height: 14,
-          child: CircularProgressIndicator(strokeWidth: 2),
-        ),
+        width: 14,
+        height: 14,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      ),
     };
   }
 }

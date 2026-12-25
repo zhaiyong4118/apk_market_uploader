@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,6 +24,9 @@ import 'package:apk_market_uploader/storage/profile_repository.dart';
 import 'package:apk_market_uploader/storage/profile_transfer.dart';
 import 'package:apk_market_uploader/storage/secret_store.dart';
 import 'package:apk_market_uploader/ui/google_play_panel.dart';
+import 'package:apk_market_uploader/ui/home_page.dart';
+import 'package:apk_market_uploader/ui/upload_panel.dart';
+import 'package:apk_market_uploader/ui/market_status_card.dart';
 
 // Deliberately unusable credentials: only the mocked publisher sees this JSON.
 const _json =
@@ -442,6 +445,96 @@ void main() {
     expect((jsonDecode(File('${dir.path}/market_credentials.json').readAsStringSync()) as Map)['${first.packageName}::$key'], isNot(contains('serviceAccountJson')));
   });
 
+  testWidgets('top tabs preserve files, forms, options, scroll and running tasks without remounting', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.runAsync(() async {
+      await app.pickApk('virtual.apk');
+      app.setUploadOnly(true);
+      await play.pickAab(aab.path);
+      await play.configure(track: 'production', fraction: 0.1);
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          prefsProvider.overrideWithValue(prefs),
+          appControllerProvider.overrideWith((ref) => app),
+          googlePlayControllerProvider.overrideWith((ref) => play),
+        ],
+        child: const MaterialApp(home: HomePage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(MarketStatusCard), findsNWidgets(5));
+    expect(find.byType(UploadPanel), findsOneWidget);
+    expect(find.byType(GooglePlayPanel), findsNothing);
+    final domesticState = tester.state(find.byType(UploadPanel));
+    final domesticNotes = find.byType(TextField).first;
+    await tester.ensureVisible(domesticNotes);
+    await tester.enterText(domesticNotes, '国内更新说明');
+    final domesticScroll = Scrollable.of(tester.element(find.byType(UploadPanel))).position;
+    domesticScroll.jumpTo(70);
+    await tester.pump();
+    final offset = domesticScroll.pixels;
+    final markets = {...app.state.selectedMarkets};
+
+    await tester.tap(find.widgetWithText(Tab, 'Google Play'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MarketStatusCard), findsOneWidget);
+    expect(find.byType(UploadPanel), findsNothing);
+    expect(find.byType(GooglePlayPanel), findsOneWidget);
+    final googleState = tester.state(find.byType(GooglePlayPanel));
+    expect(tester.widget<UploadPanel>(find.byType(UploadPanel, skipOffstage: false)).active, isFalse);
+    final googleNotes = find.byWidgetPredicate((w) => w is TextField && w.decoration?.labelText == 'Google Play 更新说明');
+    await tester.ensureVisible(googleNotes);
+    await tester.enterText(googleNotes, 'Google Play 更新说明内容');
+    final language = find.byWidgetPredicate((w) => w is TextField && w.decoration?.labelText == '更新说明语言');
+    await tester.ensureVisible(language);
+    await tester.enterText(language, 'en-US');
+    final fraction = find.byWidgetPredicate((w) => w is TextField && w.decoration?.labelText == '发布比例（%）');
+    await tester.ensureVisible(fraction);
+    await tester.enterText(fraction, '25');
+
+    late Future<void> pending;
+    await tester.runAsync(() async {
+      pending = play.publish('任务说明');
+    });
+    await tester.pump();
+    expect(play.state.busy, isTrue);
+    await tester.tap(find.widgetWithText(Tab, '国内市场'));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(tester.state(find.byType(UploadPanel)), same(domesticState));
+    expect(tester.widget<TextField>(find.byType(TextField).first).controller!.text, '国内更新说明');
+    expect(domesticScroll.pixels, offset);
+    expect(app.state.apk!.filePath, 'virtual.apk');
+    expect(app.state.selectedMarkets, markets);
+    expect(app.state.uploadOnly, isTrue);
+    expect(play.state.busy, isTrue);
+
+    await tester.tap(find.widgetWithText(Tab, 'Google Play'));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(tester.state(find.byType(GooglePlayPanel)), same(googleState));
+    expect(tester.widget<TextField>(googleNotes).controller!.text, 'Google Play 更新说明内容');
+    expect(tester.widget<TextField>(fraction).controller!.text, '25');
+    expect(play.state.path, aab.path);
+    expect(play.state.track, 'production');
+    expect(play.state.language, 'en-US');
+    expect(play.state.uploadOnly, isFalse);
+    expect(publisher.publishes, hasLength(1));
+    await tester.runAsync(() async {
+      publisher.publishes.single.result.complete(const GooglePlayPublishResult(track: 'production', versionCode: 8, status: 'inProgress'));
+      await pending;
+    });
+    await tester.pumpAndSettle();
+    expect(play.state.busy, isFalse);
+    expect(play.state.message, contains('versionCode 8'));
+    expect(tester.takeException(), isNull);
+    await tester.runAsync(() => AppLogger.instance.flush());
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('panel exposes AAB-only controls and draft mode without changing APK mode', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -466,14 +559,99 @@ void main() {
     expect(play.state.uploadOnly, isTrue);
     expect(app.state.uploadOnly, isFalse);
     expect(find.text('上传 AAB 并保存草稿'), findsOneWidget);
+    await tester.runAsync(() => AppLogger.instance.flush());
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('switching staged production to a typed custom track clears rollout before direct publish', (tester) async {
+    await tester.runAsync(() async {
+      await play.pickAab(aab.path);
+      await play.configure(track: 'production', fraction: 0.1);
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          prefsProvider.overrideWithValue(prefs),
+          appControllerProvider.overrideWith((ref) => app),
+          googlePlayControllerProvider.overrideWith((ref) => play),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(body: SingleChildScrollView(child: GooglePlayPanel())),
+        ),
+      ),
+    );
+    final track = find.byType(DropdownButtonFormField<String>);
+    await tester.ensureVisible(track);
+    await tester.tap(track);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('自定义已有封闭测试轨道').last);
+    await tester.pumpAndSettle();
+    final custom = find.byWidgetPredicate((w) => w is TextField && w.decoration?.labelText == '已有轨道 ID');
+    await tester.ensureVisible(custom);
+    await tester.enterText(custom, 'team-closed');
+    final submit = find.widgetWithText(FilledButton, '上传 AAB 并提交发布');
+    await tester.ensureVisible(submit);
+    await tester.runAsync(() => tester.tap(submit));
+    await tester.pump();
+    await tester.pump();
+    expect(publisher.publishes, hasLength(1));
+    final call = publisher.publishes.single;
+    expect(call.options.track, 'team-closed');
+    expect(call.options.rolloutFraction, isNull);
+    expect(play.state.fraction, isNull);
+    await tester.runAsync(() async {
+      call.result.complete(const GooglePlayPublishResult(track: 'team-closed', versionCode: 8, status: 'completed'));
+      await _tick();
+      await AppLogger.instance.flush();
+    });
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.runAsync(() => AppLogger.instance.flush());
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('production confirmation can cancel without submitting and shows package/file/fraction', (tester) async {
+    await tester.runAsync(() async {
+      await play.pickAab(aab.path);
+      await play.configure(track: 'production', fraction: 0.1);
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          prefsProvider.overrideWithValue(prefs),
+          appControllerProvider.overrideWith((ref) => app),
+          googlePlayControllerProvider.overrideWith((ref) => play),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(body: SingleChildScrollView(child: GooglePlayPanel())),
+        ),
+      ),
+    );
+    final submit = find.widgetWithText(FilledButton, '上传 AAB 并提交发布');
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.text('确认 Google Play 正式版发布'), findsOneWidget);
+    expect(find.textContaining('包名：com.example.first'), findsOneWidget);
+    expect(find.textContaining('文件：local.aab'), findsOneWidget);
+    expect(find.textContaining('分阶段 10.00%'), findsOneWidget);
+    expect(publisher.publishes, isEmpty);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(publisher.publishes, isEmpty);
+    expect(play.state.busy, isFalse);
+    await tester.runAsync(() => AppLogger.instance.flush());
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('panel uncertain-commit warning disables retry until acknowledgement', (tester) async {
-    await tester.runAsync(() => play.pickAab(aab.path));
-    final pending = play.publish('notes');
-    publisher.publishes.last.result.completeError(const GooglePlayPublisherException('请先核实', commitMayHaveSucceeded: true));
-    await pending;
+    await tester.runAsync(() async {
+      await play.pickAab(aab.path);
+      final pending = play.publish('notes');
+      publisher.publishes.last.result.completeError(const GooglePlayPublisherException('请先核实', commitMayHaveSucceeded: true));
+      await pending;
+      await AppLogger.instance.flush();
+    });
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -495,6 +673,7 @@ void main() {
     expect(play.state.uncertainCommit, isFalse);
     expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
     expect(publisher.publishes, hasLength(1), reason: 'Acknowledgement must not automatically retry');
+    await tester.runAsync(() => AppLogger.instance.flush());
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

@@ -61,7 +61,7 @@ class MarketStatusCard extends ConsumerWidget {
                 const SizedBox(width: 6),
                 _TopAction(
                   icon: Icons.tune,
-                  label: '修改配置',
+                  label: '配置',
                   color: incomplete
                       ? AppColors.warning
                       : AppColors.textSecondary,

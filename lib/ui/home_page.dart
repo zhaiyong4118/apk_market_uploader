@@ -306,8 +306,8 @@ class _ProfileSwitcher extends ConsumerWidget {
         },
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             mainAxisSize: MainAxisSize.min,
             children: [
               Row(
@@ -335,7 +335,7 @@ class _ProfileSwitcher extends ConsumerWidget {
                       size: 19, color: AppColors.textTertiary),
                 ],
               ),
-              const SizedBox(height: 5),
+              const SizedBox(width: 24),
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [

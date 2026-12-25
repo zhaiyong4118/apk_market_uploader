@@ -38,7 +38,7 @@ dependencies:
 
   # HTTP / 网络
   dio: ^5.7.0
-  googleapis: ^16.0.0
+  googleapis: ^19.0.0
   googleapis_auth: ^2.0.0
   http: ^1.5.0
   # 状态管理

@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/market_type.dart';
@@ -25,6 +25,7 @@ class _GooglePlayPanelState extends ConsumerState<GooglePlayPanel> {
   late final TextEditingController _language;
   final _percentage = TextEditingController(text: '10');
   bool _dragging = false;
+  bool _preparing = false;
   bool _custom = false;
   static const _tracks = {
     'internal': '内部测试',
@@ -55,10 +56,11 @@ class _GooglePlayPanelState extends ConsumerState<GooglePlayPanel> {
     try {
       await ref.read(googlePlayControllerProvider.notifier).pickAab(path);
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('请选择可读取的 .aab 文件')),
         );
+      }
     }
   }
 
@@ -77,14 +79,30 @@ class _GooglePlayPanelState extends ConsumerState<GooglePlayPanel> {
   }
 
   Future<void> _publish() async {
-    if (!(_form.currentState?.validate() ?? false)) return;
-    final state = ref.read(googlePlayControllerProvider);
-    final controller = ref.read(googlePlayControllerProvider.notifier);
-    if (_custom) controller.configure(track: _customTrack.text.trim());
-    controller.configure(language: _language.text.trim());
-    if (state.fraction != null && !state.uploadOnly) {
-      controller.configure(fraction: double.parse(_percentage.text) / 100);
+    if (_preparing || !(_form.currentState?.validate() ?? false)) return;
+    setState(() => _preparing = true);
+    try {
+      await _confirmAndPublish();
+    } finally {
+      if (mounted) setState(() => _preparing = false);
     }
+  }
+
+  Future<void> _confirmAndPublish() async {
+    final controller = ref.read(googlePlayControllerProvider.notifier);
+    if (_custom) {
+      await controller.configure(track: _customTrack.text.trim());
+      if (!mounted) return;
+    }
+    await controller.configure(language: _language.text.trim());
+    if (!mounted) return;
+    final configured = ref.read(googlePlayControllerProvider);
+    if (configured.track == 'production' && configured.fraction != null && !configured.uploadOnly) {
+      await controller.configure(fraction: double.parse(_percentage.text) / 100);
+    } else if (configured.track != 'production') {
+      await controller.configure(clearFraction: true);
+    }
+    if (!mounted) return;
     final current = ref.read(googlePlayControllerProvider);
     if (current.track == 'production' && !current.uploadOnly) {
       final confirmed = await showDialog<bool>(
@@ -96,7 +114,7 @@ class _GooglePlayPanelState extends ConsumerState<GooglePlayPanel> {
             '文件：${current.path?.split(Platform.pathSeparator).last}\n'
             '轨道：production\n'
             '方式：${current.fraction == null ? '全量发布' : '分阶段 ${(current.fraction! * 100).toStringAsFixed(2)}%'}\n\n'
-            '这会提交正式版变更；审核和实际上架由 Google Play 决定。',
+            '这会提交正式版变更，且可能一并提交 Play Console 中待送审的其他变更；审核和实际上架由 Google Play 决定。',
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('取消')),
@@ -148,13 +166,14 @@ class _GooglePlayPanelState extends ConsumerState<GooglePlayPanel> {
                     : (detail) {
                         setState(() => _dragging = false);
                         final paths = detail.files.map((f) => f.path).toList();
-                        if (paths.isNotEmpty)
+                        if (paths.isNotEmpty) {
                           _accept(
                             paths.firstWhere(
                               (p) => p.toLowerCase().endsWith('.aab'),
                               orElse: () => paths.first,
                             ),
                           );
+                        }
                       },
                 child: Container(
                   padding: const EdgeInsets.all(18),
@@ -207,10 +226,11 @@ class _GooglePlayPanelState extends ConsumerState<GooglePlayPanel> {
                     : (value) {
                         if (value == null) return;
                         setState(() => _custom = value == 'custom');
-                        if (value != 'custom')
+                        if (value != 'custom') {
                           controller.configure(track: value);
-                        else if (_customTrack.text.trim().isNotEmpty)
+                        } else if (_customTrack.text.trim().isNotEmpty) {
                           controller.configure(track: _customTrack.text.trim());
+                        }
                       },
               ),
               if (_custom) ...[
@@ -282,10 +302,13 @@ class _GooglePlayPanelState extends ConsumerState<GooglePlayPanel> {
                 onSelectionChanged: state.busy ? null : (values) => controller.configure(uploadOnly: values.single),
               ),
               const SizedBox(height: 12),
-              const Text('已有草稿或进行中发布时不自动覆盖。API 提交成功不代表审核通过或已上架，请以 Play Console 为准。', style: TextStyle(fontSize: 11.5, height: 1.5, color: AppColors.textSecondary)),
+              const Text(
+                '已有草稿或进行中发布时不自动覆盖。提交可能一并送审 Console 中待审的其他变更；操作期间勿在其他客户端或 Console 修改应用。API 成功不代表审核通过或已上架。',
+                style: TextStyle(fontSize: 11.5, height: 1.5, color: AppColors.textSecondary),
+              ),
               const SizedBox(height: 14),
               FilledButton.icon(
-                onPressed: ready && state.path != null && !state.busy && !state.refreshing && !state.uncertainCommit ? _publish : null,
+                onPressed: ready && state.path != null && !state.busy && !_preparing && !state.refreshing && !state.uncertainCommit ? _publish : null,
                 icon: state.busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.cloud_upload_outlined, size: 18),
                 label: Text(
                   state.busy

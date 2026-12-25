@@ -57,6 +57,10 @@ class _UploadPanelState extends ConsumerState<UploadPanel> {
       (p) => p.toLowerCase().endsWith('.apk'),
       orElse: () => paths.first,
     );
+    if (!apk.toLowerCase().endsWith('.apk')) {
+      _snack('此栏仅接收 APK；AAB 请使用下方 Google Play 发布栏');
+      return;
+    }
     if (File(apk).existsSync()) {
       await ref.read(appControllerProvider.notifier).pickApk(apk);
     } else {

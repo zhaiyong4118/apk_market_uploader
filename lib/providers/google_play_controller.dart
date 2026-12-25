@@ -152,7 +152,7 @@ class GooglePlayController extends StateNotifier<GooglePlayState> {
     if (!state.busy) state = state.copyWith(clearFile: true, clearMessage: true);
   }
 
-  void configure({String? track, String? language, double? fraction, bool clearFraction = false, bool? uploadOnly}) {
+  Future<void> configure({String? track, String? language, double? fraction, bool clearFraction = false, bool? uploadOnly}) async {
     if (state.busy) return;
     final nextTrack = track?.trim();
     if (nextTrack != null && nextTrack.isEmpty) return;
@@ -176,7 +176,7 @@ class GooglePlayController extends StateNotifier<GooglePlayState> {
       _generation++;
       _lastRefresh = null;
       state = state.copyWith(refreshing: false);
-      refresh(force: true);
+      await refresh(force: true);
     }
   }
 
@@ -258,12 +258,13 @@ class GooglePlayController extends StateNotifier<GooglePlayState> {
       }
       AppLogger.instance.log('google-play', '已提交 ${result.track} ${result.versionCode} ${result.status}');
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         state = state.copyWith(
           message: _message(e),
           failed: true,
           uncertainCommit: e is GooglePlayPublisherException && e.commitMayHaveSucceeded,
         );
+      }
       AppLogger.instance.log('google-play', '发布未确认成功，请查看界面提示');
     } finally {
       app.setPlayUploading(false);

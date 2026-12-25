@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -21,6 +22,23 @@ class GooglePlayPublisher {
   GooglePlayPublisher({GooglePlayAuthClientFactory? authClientFactory}) : _authClientFactory = authClientFactory ?? _authenticate;
 
   final GooglePlayAuthClientFactory _authClientFactory;
+  final Map<String, Future<void>> _pendingEdits = {};
+
+  // Creating an edit invalidates another edit for the same user/application.
+  Future<T> _withEditLock<T>(String packageName, Future<T> Function() action) async {
+    final previous = _pendingEdits[packageName] ?? Future<void>.value();
+    final released = Completer<void>();
+    _pendingEdits[packageName] = released.future;
+    await previous;
+    try {
+      return await action();
+    } finally {
+      released.complete();
+      if (identical(_pendingEdits[packageName], released.future)) {
+        _pendingEdits.remove(packageName);
+      }
+    }
+  }
 
   static Future<http.Client> _authenticate(
     auth.ServiceAccountCredentials credentials,
@@ -60,6 +78,19 @@ class GooglePlayPublisher {
     required String packageName,
     required String serviceAccountJson,
     GooglePlayReleaseOptions options = const GooglePlayReleaseOptions(),
+  }) => _withEditLock(
+    packageName,
+    () => _queryTrack(
+      packageName: packageName,
+      serviceAccountJson: serviceAccountJson,
+      options: options,
+    ),
+  );
+
+  Future<GooglePlayTrackStatus> _queryTrack({
+    required String packageName,
+    required String serviceAccountJson,
+    GooglePlayReleaseOptions options = const GooglePlayReleaseOptions(),
   }) async {
     _validateTarget(packageName, options);
     final credentials = validateServiceAccountJson(serviceAccountJson);
@@ -89,6 +120,25 @@ class GooglePlayPublisher {
   }
 
   Future<GooglePlayPublishResult> publish({
+    required String packageName,
+    required String serviceAccountJson,
+    required String aabPath,
+    String releaseNotes = '',
+    GooglePlayReleaseOptions options = const GooglePlayReleaseOptions(),
+    bool uploadOnly = false,
+  }) => _withEditLock(
+    packageName,
+    () => _publish(
+      packageName: packageName,
+      serviceAccountJson: serviceAccountJson,
+      aabPath: aabPath,
+      releaseNotes: releaseNotes,
+      options: options,
+      uploadOnly: uploadOnly,
+    ),
+  );
+
+  Future<GooglePlayPublishResult> _publish({
     required String packageName,
     required String serviceAccountJson,
     required String aabPath,
@@ -150,8 +200,8 @@ class GooglePlayPublisher {
         options.track,
       );
       committing = true;
-      // No skip-review flags and no retry/fallback: acceptance is not approval.
-      await api.edits.commit(packageName, editId);
+      // Preserve an existing review instead of silently cancelling/resubmitting it.
+      await api.edits.commit(packageName, editId, changesInReviewBehavior: 'ERROR_IF_IN_REVIEW');
       committed = true;
       return GooglePlayPublishResult(track: options.track, versionCode: versionCode, status: status);
     } catch (error) {

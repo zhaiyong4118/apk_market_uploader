@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -67,6 +68,7 @@ class _Server {
         return _json(updated!);
       case 'commit':
         expect(request.url.queryParameters, isNot(contains('changesNotSentForReview')));
+        expect(request.url.queryParameters['changesInReviewBehavior'], 'ERROR_IF_IN_REVIEW');
         return _json({'id': 'edit-1'});
       case 'delete':
         return http.Response('', 204);
@@ -334,6 +336,65 @@ void main() {
     }
     final withoutUri = {...valid}..remove('token_uri');
     expect(GooglePlayPublisher.validateServiceAccountJson(jsonEncode(withoutUri)).email, 'test@example.iam.gserviceaccount.com');
+  });
+
+  test('queries for the same app serialize edit lifetimes', () async {
+    final firstReachedTrack = Completer<void>();
+    final releaseFirst = Completer<void>();
+    var authentications = 0;
+    final events = <String>[];
+    final publisher = GooglePlayPublisher(
+      authClientFactory: (_, _) async {
+        final number = ++authentications;
+        return MockClient((request) async {
+          if (request.method == 'DELETE') {
+            events.add('delete-$number');
+            return http.Response('', 204);
+          }
+          if (request.url.path.contains('/tracks/')) {
+            if (number == 1) {
+              firstReachedTrack.complete();
+              await releaseFirst.future;
+            }
+            return _json({'track': 'internal', 'releases': []});
+          }
+          events.add('insert-$number');
+          return _json({'id': 'edit-$number'});
+        });
+      },
+    );
+    Future<GooglePlayTrackStatus> run() => publisher.queryTrack(
+      packageName: 'com.example.app',
+      serviceAccountJson: credentials,
+    );
+    final first = run();
+    await firstReachedTrack.future;
+    final second = run();
+    await Future<void>.delayed(Duration.zero);
+    expect(authentications, 1);
+    releaseFirst.complete();
+    await Future.wait([first, second]);
+    expect(events, ['insert-1', 'delete-1', 'insert-2', 'delete-2']);
+  });
+
+  test('failed operation releases its edit lock', () async {
+    var attempts = 0;
+    final publisher = GooglePlayPublisher(
+      authClientFactory: (_, _) async {
+        if (++attempts == 1) throw StateError('auth failed');
+        return MockClient((request) async {
+          if (request.method == 'DELETE') return http.Response('', 204);
+          if (request.url.path.contains('/tracks/')) return _json({'releases': []});
+          return _json({'id': 'edit-2'});
+        });
+      },
+    );
+    Future<GooglePlayTrackStatus> run() => publisher.queryTrack(
+      packageName: 'com.example.app',
+      serviceAccountJson: credentials,
+    );
+    await expectLater(run(), throwsA(isA<GooglePlayPublisherException>()));
+    expect((await run()).releases, isEmpty);
   });
 
   test('auth factory failure is sanitized', () async {

@@ -339,6 +339,20 @@ class _Body extends StatelessWidget {
           ),
         ),
         actions: [
+          TextButton.icon(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: err));
+              if (!ctx.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('已复制'),
+                  duration: Duration(seconds: 2),
+                ),
+              );
+            },
+            icon: const Icon(Icons.copy, size: 16),
+            label: const Text('一键复制'),
+          ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx),
             child: const Text('关闭'),

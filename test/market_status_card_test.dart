@@ -22,7 +22,6 @@ void main() {
                 status: null,
                 credential: const MarketCredential(
                   type: MarketType.honor,
-                  enabled: true,
                   fields: {'clientId': 'cid'},
                 ),
                 packageName: 'com.bjtxts.skyward',
@@ -38,7 +37,7 @@ void main() {
     expect(find.text('去补全'), findsOneWidget);
   });
 
-  testWidgets('未启用市场展示未启用状态', (tester) async {
+  testWidgets('完全未填写凭证的市场展示未配置状态', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
@@ -59,7 +58,8 @@ void main() {
       ),
     );
 
-    expect(find.text('未启用'), findsOneWidget);
-    expect(find.text('去启用'), findsOneWidget);
+    expect(find.text('未配置'), findsOneWidget);
+    expect(find.text('尚未配置该市场凭证'), findsOneWidget);
+    expect(find.text('去配置'), findsOneWidget);
   });
 }

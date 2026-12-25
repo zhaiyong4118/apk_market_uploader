@@ -33,7 +33,6 @@ class _ProfileEditorState extends ConsumerState<_ProfileEditor> {
   late final TextEditingController _displayName;
   // market -> (fieldKey -> controller)
   final Map<MarketType, Map<String, TextEditingController>> _fieldCtrls = {};
-  final Map<MarketType, bool> _enabled = {};
   final Map<String, bool> _obscure = {};
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   bool _initialized = false;
@@ -44,7 +43,6 @@ class _ProfileEditorState extends ConsumerState<_ProfileEditor> {
     _pkg = TextEditingController();
     _displayName = TextEditingController();
     for (final m in kAllMarkets) {
-      _enabled[m] = false;
       _fieldCtrls[m] = {
         for (final f in m.info.fields) f.key: TextEditingController(),
       };
@@ -68,7 +66,6 @@ class _ProfileEditorState extends ConsumerState<_ProfileEditor> {
     _displayName.text = profile.displayName;
     for (final m in kAllMarkets) {
       final cred = profile.credential(m);
-      _enabled[m] = cred.enabled;
       cred.fields.forEach((k, v) => _fieldCtrls[m]![k]?.text = v);
     }
   }
@@ -88,15 +85,15 @@ class _ProfileEditorState extends ConsumerState<_ProfileEditor> {
       for (final e in _fieldCtrls[m]!.entries)
         if (e.value.text.trim().isNotEmpty) e.key: e.value.text.trim(),
     };
-    return MarketCredential(
-      type: m,
-      enabled: _enabled[m] ?? false,
-      fields: fields,
-    );
+    return MarketCredential(type: m, fields: fields);
   }
 
+  /// 该市场是否已填写任意内容(用于校验与状态展示)。
+  bool _hasValue(MarketType m) =>
+      _fieldCtrls[m]!.values.any((c) => c.text.trim().isNotEmpty);
+
   Future<void> _save() async {
-    // 先收集"启用但缺必填"的市场,便于给出精确提示。
+    // 先收集"填了部分但缺必填"的市场,便于给出精确提示。
     MarketType? firstIncomplete;
     List<String> missingLabels = const [];
     for (final m in kAllMarkets) {
@@ -147,6 +144,19 @@ class _ProfileEditorState extends ConsumerState<_ProfileEditor> {
     }
   }
 
+  Future<void> _delete() async {
+    final pkg = widget.existingPackageName;
+    if (pkg == null) return;
+    final ok = await confirmDeleteProfile(context, pkg);
+    if (!ok || !mounted) return;
+    try {
+      await ref.read(appControllerProvider.notifier).deleteProfile(pkg);
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      _snack('删除失败: $e', error: true);
+    }
+  }
+
   void _snack(String msg, {bool error = false}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -188,7 +198,7 @@ class _ProfileEditorState extends ConsumerState<_ProfileEditor> {
                           ),
                           const SizedBox(height: 3),
                           const Text(
-                            '填写各市场 API 凭证，启用后可用于状态查询与发布 APK',
+                            '填写各市场 API 凭证即可启用对应市场，未填写完整的不允许使用',
                             style: TextStyle(
                                 fontSize: 12, color: AppColors.textSecondary),
                           ),
@@ -261,7 +271,7 @@ class _ProfileEditorState extends ConsumerState<_ProfileEditor> {
                     ),
                     const SizedBox(height: 4),
                     const Text(
-                      '开启需要发布的市场并填写凭证；未填必填项将无法保存。',
+                      '填写完整的市场即可用于查询与发布；Secret / 密钥等敏感字段单独保存在本机沙盒文件。',
                       style:
                           TextStyle(fontSize: 12, color: AppColors.textSecondary),
                     ),
@@ -272,22 +282,19 @@ class _ProfileEditorState extends ConsumerState<_ProfileEditor> {
               ),
               const Divider(height: 1),
               Padding(
-                padding: const EdgeInsets.fromLTRB(24, 12, 20, 14),
+                padding: const EdgeInsets.fromLTRB(16, 12, 20, 14),
                 child: Row(
                   children: [
-                    const Icon(Icons.lock_outline,
-                        size: 13, color: AppColors.textTertiary),
-                    const SizedBox(width: 6),
-                    const Expanded(
-                      child: Text(
-                        'Secret / 密钥等敏感字段单独保存在本机沙盒文件，不写入普通配置。',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            fontSize: 11.5, color: AppColors.textTertiary),
+                    if (!isNew)
+                      TextButton.icon(
+                        onPressed: _delete,
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppColors.danger,
+                        ),
+                        icon: const Icon(Icons.delete_outline, size: 16),
+                        label: const Text('删除配置'),
                       ),
-                    ),
-                    const SizedBox(width: 12),
+                    const Spacer(),
                     TextButton(
                       onPressed: () => Navigator.pop(context),
                       child: const Text('取消'),
@@ -309,23 +316,34 @@ class _ProfileEditorState extends ConsumerState<_ProfileEditor> {
 
   Widget _marketCard(MarketType m) {
     final info = m.info;
-    final enabled = _enabled[m] ?? false;
     final brand = marketColor(m);
+    final cred = _credentialOf(m);
+    final configured = cred.isConfigured;
+    final incomplete = cred.isIncomplete;
     final caps = <String>[
       if (info.supportsStatusQuery) '支持状态查询',
       if (info.supportsUploadOnly) '支持仅上传',
     ];
     final capText = caps.isEmpty ? '上传即提交审核' : caps.join(' · ');
+    final statusPill = configured
+        ? const StatusPill(text: '已配置', color: AppColors.success)
+        : incomplete
+            ? const StatusPill(text: '待完善', color: AppColors.warning)
+            : const StatusPill(text: '未配置', color: AppColors.textTertiary);
     return AnimatedContainer(
       duration: const Duration(milliseconds: 160),
       margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: BoxDecoration(
-        color: enabled ? brand.withValues(alpha: 0.035) : AppColors.surface,
+        color: configured ? brand.withValues(alpha: 0.035) : AppColors.surface,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: enabled ? brand.withValues(alpha: 0.45) : AppColors.border,
-          width: enabled ? 1.2 : 1,
+          color: configured
+              ? brand.withValues(alpha: 0.45)
+              : incomplete
+                  ? AppColors.warning.withValues(alpha: 0.4)
+                  : AppColors.border,
+          width: configured ? 1.2 : 1,
         ),
       ),
       child: Column(
@@ -357,30 +375,24 @@ class _ProfileEditorState extends ConsumerState<_ProfileEditor> {
                   ],
                 ),
               ),
-              Transform.scale(
-                scale: 0.86,
-                child: Switch(
-                  value: enabled,
-                  onChanged: (v) => setState(() => _enabled[m] = v),
-                ),
-              ),
+              const SizedBox(width: 8),
+              statusPill,
             ],
           ),
-          if (enabled)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(0, 10, 4, 0),
-              child: Column(
-                children: [
-                  for (final f in info.fields) _fieldInput(m, info, f),
-                ],
-              ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(0, 12, 0, 0),
+            child: Column(
+              children: [
+                for (final f in info.fields) _fieldInput(m, f),
+              ],
             ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _fieldInput(MarketType m, MarketInfo info, CredentialFieldSpec f) {
+  Widget _fieldInput(MarketType m, CredentialFieldSpec f) {
     final ctrl = _fieldCtrls[m]![f.key]!;
     final obscureKey = '${m.storageKey}.${f.key}';
     final isSecret = f.secret;
@@ -391,8 +403,10 @@ class _ProfileEditorState extends ConsumerState<_ProfileEditor> {
         controller: ctrl,
         obscureText: isSecret && hiding,
         maxLines: isSecret && hiding ? 1 : (f.multiline ? 3 : 1),
+        onChanged: (_) => setState(() {}),
         validator: (v) {
-          if (!(_enabled[m] ?? false) || !f.required) return null;
+          if (!f.required) return null;
+          if (!_hasValue(m)) return null;
           if ((v?.trim() ?? '').isEmpty) return '请填写 ${f.label}';
           return null;
         },
@@ -403,7 +417,9 @@ class _ProfileEditorState extends ConsumerState<_ProfileEditor> {
               ? IconButton(
                   tooltip: hiding ? '显示' : '隐藏',
                   icon: Icon(
-                    hiding ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                    hiding
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
                     size: 17,
                   ),
                   onPressed: () =>

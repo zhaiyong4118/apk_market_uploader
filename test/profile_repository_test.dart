@@ -29,7 +29,6 @@ void main() {
       markets: {
         MarketType.honor: const MarketCredential(
           type: MarketType.honor,
-          enabled: true,
           fields: {'clientId': 'cid', 'clientSecret': 'sec'},
         ),
       },
@@ -64,7 +63,6 @@ void main() {
       markets: {
         MarketType.honor: const MarketCredential(
           type: MarketType.honor,
-          enabled: true,
           fields: {'clientId': 'cid'},
         ),
       },
@@ -81,7 +79,6 @@ void main() {
       markets: {
         MarketType.honor: const MarketCredential(
           type: MarketType.honor,
-          enabled: true,
           fields: {'clientId': 'cid', 'clientSecret': 'sec'},
         ),
       },
@@ -92,7 +89,6 @@ void main() {
         MarketType.honor,
         const MarketCredential(
           type: MarketType.honor,
-          enabled: true,
           fields: {'clientId': 'cid'},
         ),
       ),
@@ -100,5 +96,11 @@ void main() {
     final cred = (await repo.loadAll()).single.credential(MarketType.honor);
     expect(cred.fields.containsKey('clientSecret'), isFalse);
     expect(cred.isConfigured, isFalse);
+  });
+
+  test('完全未填写凭证的市场既未配置也不算待完善', () {
+    final cred = const MarketCredential(type: MarketType.huawei);
+    expect(cred.isConfigured, isFalse);
+    expect(cred.isIncomplete, isFalse);
   });
 }

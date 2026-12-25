@@ -31,7 +31,6 @@ class MarketStatusCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final configured = credential.isConfigured;
     final incomplete = credential.isIncomplete;
-    final enabled = credential.enabled;
 
     return Card(
       child: Padding(
@@ -56,7 +55,7 @@ class MarketStatusCard extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(width: 6),
-                _pill(enabled: enabled, configured: configured),
+                _pill(configured: configured, incomplete: incomplete),
               ],
             ),
             const SizedBox(height: 12),
@@ -64,7 +63,6 @@ class MarketStatusCard extends ConsumerWidget {
               child: _Body(
                 market: market,
                 status: status,
-                enabled: enabled,
                 configured: configured,
                 incomplete: incomplete,
                 missingLabels: credential.missingRequiredLabels,
@@ -81,10 +79,10 @@ class MarketStatusCard extends ConsumerWidget {
                     color: AppColors.warning,
                     onTap: () => _edit(context, ref),
                   )
-                else if (!enabled)
+                else if (!configured)
                   _FooterAction(
                     icon: Icons.add,
-                    label: '去启用',
+                    label: '去配置',
                     color: AppColors.textSecondary,
                     onTap: () => _edit(context, ref),
                   )
@@ -122,13 +120,11 @@ class MarketStatusCard extends ConsumerWidget {
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
-  Widget _pill({required bool enabled, required bool configured}) {
-    if (!enabled) {
-      return const StatusPill(
-          text: '未启用', color: AppColors.textTertiary, showDot: true);
-    }
+  Widget _pill({required bool configured, required bool incomplete}) {
     if (!configured) {
-      return const StatusPill(text: '待完善', color: AppColors.warning);
+      return incomplete
+          ? const StatusPill(text: '待完善', color: AppColors.warning)
+          : const StatusPill(text: '未配置', color: AppColors.textTertiary);
     }
     final s = status;
     if (s == null) {
@@ -154,7 +150,6 @@ class _Body extends StatelessWidget {
   const _Body({
     required this.market,
     required this.status,
-    required this.enabled,
     required this.configured,
     required this.incomplete,
     required this.missingLabels,
@@ -163,7 +158,6 @@ class _Body extends StatelessWidget {
 
   final MarketType market;
   final ApkStatus? status;
-  final bool enabled;
   final bool configured;
   final bool incomplete;
   final List<String> missingLabels;
@@ -171,8 +165,8 @@ class _Body extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!enabled) {
-      return const _Hint('未在配置中启用该市场');
+    if (!configured && !incomplete) {
+      return const _Hint('尚未配置该市场凭证');
     }
     if (incomplete) {
       return Column(

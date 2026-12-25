@@ -29,7 +29,6 @@ void main() {
           markets: {
             MarketType.huawei: MarketCredential(
               type: MarketType.huawei,
-              enabled: true,
               fields: const {
                 'clientId': 'a',
                 'appId': 'b',
@@ -38,7 +37,6 @@ void main() {
             ),
             MarketType.xiaomi: MarketCredential(
               type: MarketType.xiaomi,
-              enabled: true,
               fields: const {
                 'userName': 'u',
                 'publicKey': 'p',

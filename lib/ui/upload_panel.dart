@@ -560,7 +560,6 @@ class _MarketTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final enabled = credential?.enabled == true;
     final configured = credential?.isConfigured == true;
     final incomplete = credential?.isIncomplete == true;
     final missing = credential?.missingRequiredLabels ?? const <String>[];
@@ -570,11 +569,11 @@ class _MarketTile extends StatelessWidget {
 
     final String detail;
     Color detailColor = AppColors.textTertiary;
-    if (!enabled) {
-      detail = '未启用 · 点击配置';
-    } else if (incomplete) {
+    if (incomplete) {
       detail = '缺少 ${missing.join('、')}';
       detailColor = AppColors.warning;
+    } else if (!configured) {
+      detail = '未配置 · 点击配置';
     } else if (disabledByMode) {
       detail = '不支持仅上传';
     } else {

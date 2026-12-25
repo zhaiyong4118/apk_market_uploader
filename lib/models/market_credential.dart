@@ -1,25 +1,23 @@
 import 'market_type.dart';
 
-/// 单个市场的凭证:所属市场 + 启用开关 + 字段值。
+/// 单个市场的凭证:所属市场 + 字段值。
 ///
-/// 敏感字段实际存 Keychain,非敏感字段存 JSON,加载时合并到 [fields]。
+/// 敏感字段实际存独立文件,非敏感字段存 JSON,加载时合并到 [fields]。
 class MarketCredential {
   const MarketCredential({
     required this.type,
-    this.enabled = false,
     this.fields = const {},
   });
 
   final MarketType type;
-  final bool enabled;
 
   /// key 见 [MarketInfo.fields];值为字符串(明文 + 已合并的敏感值)。
   final Map<String, String> fields;
 
   MarketInfo get info => type.info;
 
-  /// 启用且必填字段齐全,才可上传。
-  bool get isConfigured => enabled && info.isComplete(fields);
+  /// 必填字段齐全即可用(无启用开关,填完即生效)。
+  bool get isConfigured => info.isComplete(fields);
 
   /// 缺少的必填字段 key(空表示齐全)。
   List<String> get missingRequiredKeys => info.fields
@@ -33,18 +31,20 @@ class MarketCredential {
       .map((f) => f.label)
       .toList(growable: false);
 
-  /// 已启用但缺少必填字段。
-  bool get isIncomplete => enabled && missingRequiredKeys.isNotEmpty;
+  /// 是否填写过任意内容(用于区分"未配置"与"待完善")。
+  bool get hasAnyValue =>
+      fields.values.any((v) => v.trim().isNotEmpty);
+
+  /// 已填写部分内容但必填不全。
+  bool get isIncomplete => !isConfigured && hasAnyValue;
 
   String? value(String key) => fields[key];
 
   MarketCredential copyWith({
-    bool? enabled,
     Map<String, String>? fields,
   }) {
     return MarketCredential(
       type: type,
-      enabled: enabled ?? this.enabled,
       fields: fields ?? this.fields,
     );
   }
@@ -54,7 +54,6 @@ class MarketCredential {
 
   /// 仅序列化非敏感字段(敏感值走独立文件,不落 JSON)。
   Map<String, dynamic> toPlainJson() => {
-        'enabled': enabled,
         'fields': {
           for (final k in info.plainKeys)
             if (fields[k] != null) k: fields[k],

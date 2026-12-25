@@ -136,9 +136,9 @@ class AppController extends StateNotifier<AppState> {
         results[m] = ApkStatus(
           market: m,
           ok: false,
-          error: cred.enabled
+          error: cred.isIncomplete
               ? '缺少凭证：${cred.missingRequiredLabels.join('、')}'
-              : '未启用',
+              : '未配置',
         );
         return;
       }

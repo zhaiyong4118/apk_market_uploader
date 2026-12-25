@@ -99,6 +99,29 @@ class StatusPill extends StatelessWidget {
   }
 }
 
+/// 删除配置前的确认弹窗。
+Future<bool> confirmDeleteProfile(BuildContext context, String pkg) async {
+  final r = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('删除配置'),
+      content: Text('确定删除包名「$pkg」的配置？其本机保存的 API 凭证也会被清除。'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('删除'),
+        ),
+      ],
+    ),
+  );
+  return r ?? false;
+}
+
 /// 区块标题:主标题 + 弱化说明。
 class SectionHeading extends StatelessWidget {
   const SectionHeading({super.key, required this.title, this.subtitle});

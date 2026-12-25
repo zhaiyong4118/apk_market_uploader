@@ -56,7 +56,6 @@ class ProfileRepository {
         final secretFields = await _secrets.readAll(packageName, type);
         markets[type] = MarketCredential(
           type: type,
-          enabled: mc['enabled'] as bool? ?? false,
           fields: {...plainFields, ...secretFields},
         );
       }

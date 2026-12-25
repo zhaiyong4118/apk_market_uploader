@@ -74,6 +74,66 @@ void main() {
     });
   });
 
+  group('XiaomiSigner 公钥规范化', () {
+    const signer = XiaomiSigner();
+    final certPem = File('test/fixtures/cert.pem').readAsStringSync();
+    final certDer = File('test/fixtures/cert.der').readAsBytesSync();
+    final pkcs1Pem = File('test/fixtures/pub_pkcs1.pem').readAsStringSync();
+
+    test('证书 PEM 自动提取公钥并可解析', () {
+      final pem = XiaomiSigner.normalizePublicKeyPem(certPem);
+      expect(pem, startsWith('-----BEGIN PUBLIC KEY-----'));
+      expect(pem, isNot(contains('CERTIFICATE')));
+      final key = signer.parsePublicKey(pem);
+      expect(key.modulus!.bitLength, greaterThanOrEqualTo(2048));
+      expect(key.exponent, BigInt.from(65537));
+    });
+
+    test('容忍粘贴导致 PEM 头尾残缺(END 缺空格且与 base64 同行粘连)', () {
+      final body = certPem
+          .split('\n')
+          .map((l) => l.trim())
+          .where((l) => l.isNotEmpty && !l.startsWith('-----'))
+          .join();
+      final dirty = '$body-----ENDCERTIFICATE-----';
+      final pem = XiaomiSigner.normalizePublicKeyPem(dirty);
+      final key = signer.parsePublicKey(pem);
+      expect(key.exponent, BigInt.from(65537));
+    });
+
+    test('二进制 DER 证书文件可直接解析', () {
+      final pem = XiaomiSigner.normalizePublicKeyFile(certDer);
+      expect(pem, startsWith('-----BEGIN PUBLIC KEY-----'));
+      final fromDer = signer.parsePublicKey(pem);
+      final fromPem = signer.parsePublicKey(certPem);
+      expect(fromDer.modulus, fromPem.modulus);
+    });
+
+    test('裸 base64 与 PKCS#1 公钥均支持', () {
+      final raw =
+          pubPem.split('\n').where((l) => !l.startsWith('-----')).join();
+      expect(signer.parsePublicKey(raw).exponent, BigInt.from(65537));
+      final p1 = signer.parsePublicKey(pkcs1Pem);
+      final p2 = signer.parsePublicKey(pubPem);
+      expect(p1.modulus, p2.modulus);
+    });
+
+    test('非法内容抛 FormatException', () {
+      expect(
+        () => XiaomiSigner.normalizePublicKeyPem(''),
+        throwsFormatException,
+      );
+      expect(
+        () => XiaomiSigner.normalizePublicKeyPem('not a key'),
+        throwsFormatException,
+      );
+      expect(
+        () => XiaomiSigner.normalizePublicKeyFile(utf8.encode('hello')),
+        throwsFormatException,
+      );
+    });
+  });
+
   group('VivoSigner', () {
     const signer = VivoSigner();
     test('签名稳定且为 64 位十六进制', () {

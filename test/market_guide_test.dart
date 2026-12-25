@@ -56,4 +56,23 @@ void main() {
     expect(find.textContaining('服务端应用'), findsWidgets);
     expect(find.textContaining('Client Id应该包含19个字符'), findsOneWidget);
   });
+
+  testWidgets('小米公钥格式错误时保存前校验提示', (tester) async {
+    await tester.pumpWidget(_host(MarketType.xiaomi));
+
+    await tester.tap(find.text('打开配置'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('拖入公钥'), findsWidgets);
+    await tester.enterText(find.byType(TextFormField).at(0), 'dev@example.com');
+    await tester.enterText(
+      find.byType(TextFormField).at(1),
+      'MIIBIjANBgkq-----ENDCERTIFICATE-----',
+    );
+    await tester.enterText(find.byType(TextFormField).at(2), 'pwd');
+    await tester.tap(find.text('保存'));
+    await tester.pump();
+
+    expect(find.textContaining('公钥格式无法识别'), findsOneWidget);
+  });
 }

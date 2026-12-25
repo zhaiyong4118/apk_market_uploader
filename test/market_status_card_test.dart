@@ -115,4 +115,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(longOpinion), findsNothing);
   });
+
+  testWidgets('查询失败弹窗展示完整错误并支持一键复制', (tester) async {
+    const longErr =
+        'FormatInvalid character (at character 953) ...5gnAwaYoVMkKqs06u5dP/MMoedva3PCu9tBkNSQpAnle2BiYg==-----ENDCERTIFICATE-----';
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+            body: SizedBox(
+              width: 300,
+              child: MarketStatusCard(
+                market: MarketType.xiaomi,
+                status: const ApkStatus(
+                  market: MarketType.xiaomi,
+                  ok: false,
+                  error: longErr,
+                ),
+                credential: const MarketCredential(
+                  type: MarketType.xiaomi,
+                  fields: {'userName': 'u', 'publicKey': 'p', 'privateKey': 's'},
+                ),
+                packageName: 'com.bjtxts.skyward',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.textContaining('点击查看完整错误'), findsOneWidget);
+    await tester.tap(find.textContaining('点击查看完整错误'));
+    await tester.pumpAndSettle();
+    expect(find.text('小米应用商店 查询失败'), findsOneWidget);
+    expect(find.text(longErr), findsWidgets);
+    expect(find.text('一键复制'), findsOneWidget);
+    expect(find.text('关闭'), findsOneWidget);
+  });
 }

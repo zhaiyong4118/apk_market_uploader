@@ -3,13 +3,15 @@
 > 目标平台:**仅 macOS**(Flutter desktop)。
 > 用途:把 Android APK 一键上传/提交审核到 **华为、小米、OPPO、vivo、荣耀** 五大应用市场,并按包名管理各市场凭证。
 
+> 本 SPEC 已按当前代码实现校准(数据模型、持久化、接口路径、UI 布局、日志能力均以实际实现为准)。
+
 ---
 
 ## 1. 范围与非目标
 
 - **支持**:macOS 桌面应用;上述五个国内安卓市场。
 - **不支持**:iOS / Google Play / 应用宝 / 魅族(架构预留扩展位即可)。
-- **前置约束(重要)**:除 vivo 外,**四个市场都必须先在对应网页后台手动创建应用并录入包名**,本工具只负责"查询状态 / 传包 / 提审",不负责创建应用。首次使用某个包名前,用户需在各市场后台建好同名包名的应用。
+- **前置约束**:工具只负责"查询状态 / 传包 / 提审",不负责创建应用。**五个市场都需先在对应网页后台手动创建应用并绑定包名**(vivo 官方有 API 创建应用能力,但本工具未接入)。首次使用某个包名前,用户需在各市场后台建好同名包名的应用。
 
 ---
 
@@ -17,57 +19,80 @@
 
 | 维度 | 华为 (Huawei AGC) | 小米 (Xiaomi) | OPPO | vivo | 荣耀 (Honor) |
 |---|---|---|---|---|---|
-| 官方文档 | AppGallery Connect Publishing API | 应用自动发布接口 | API传包能力接入 | API传包 | 荣耀开发者平台 API |
-| 鉴权方式 | client_id + client_secret → OAuth2 token(`grant_type=client_credentials`);或 Service Account JWT | userName(邮箱)+ 私钥,RSA 生成 SIG 签名;需下载公钥 | client_id + client_secret → access_token(48h 有效) | access_key + access_secret,HMAC-SHA256 sign | client_id + client_secret → token |
-| API 域名 | `https://connect-api.cloud.huawei.com/api` | `https://api.developer.xiaomi.com/devupload` | `https://oop-openapi-cn.heytapmobi.com` | `https://developer-api.vivo.com.cn/router/rest` | `https://developer.honor.com`(以文档为准) |
-| 每包名所需凭证 | client_id, client_secret, app_id | 邮箱账号, 公钥, 私钥 | client_id, client_secret | access_key, access_secret | client_id, client_secret |
-| 是否需提前建应用 | 是 | 是(push 可新增但建议先建) | 是(必须) | **否,支持 API 创建** | 是 |
-| **状态查询(b)** | ✅ app-info(版本/审核状态/审核意见) | ❌ **官方未开放审核状态查询接口** | ✅ 查询应用最新详情 | ✅ 查询接口 | ✅ 查询接口 |
-| **只上传不提审(d)** | ✅ 传包与 `app-submit` 分离 | ❌ `/dev/push` 调用即进入更新流程 | ✅ 文件上传与发布提交分离 | ✅ 文件上传返回流水号,后续再提交 | ✅ 上传与提审分离 |
-| 更新说明字段 | app-language-info(更新描述) | appInfo.desc / 版本说明 | 发布提交参数 updateDesc | updateDesc(5~200 字符) | 提审参数(更新描述) |
-| APK 大小限制 | 单包(见后台) | ≤ 2 GB | 见后台 | 见后台;传包 API ≤ 50 次/天 | 见后台 |
-| 提审角色限制 | 需 **APP管理员/账号持有者/管理员** 角色,运营角色提审返回 403 | 主账号申请接口 | 管理员账号 | 主账号 | 主账号 |
-| 网页后台跳转(e) | `https://developer.huawei.com/consumer/cn/service/josp/agc/index.html` | `https://dev.mi.com/` | `https://open.oppomobile.com/` | `https://dev.vivo.com.cn/` | `https://developer.honor.com/cn/` |
+| 官方文档 | AppGallery Connect Publishing API | 应用自动发布接口 | API 传包能力接入 | API 传包 | 荣耀应用市场 API 传包服务 |
+| 鉴权方式 | clientId + clientSecret → OAuth2 access_token(`grant_type=client_credentials`) | userName(邮箱) + 公钥 + 私钥,生成 SIG(参数 MD5 → RSA 公钥加密,分段后转十六进制) | clientId + clientSecret → access_token(48h 有效,到期前 60s 刷新);业务请求带公共参数与 `api_sign`(HMAC-SHA256) | accessKey + accessSecret,HMAC-SHA256 `sign`(公共参数+业务参数按 ascii 排序拼串) | clientId + clientSecret → Bearer access_token |
+| API 域名 | `https://connect-api.cloud.huawei.com/api` | `https://api.developer.xiaomi.com/devupload` | `https://oop-openapi-cn.heytapmobi.com` | `https://developer-api.vivo.com.cn/router/rest` | 鉴权 `https://iam.developer.honor.com`;业务 `https://appmarket-openapi-drcn.cloud.honor.com/openapi/v1/publish` |
+| 每包名所需凭证 | clientId, clientSecret, appId | userName(邮箱), publicKey, privateKey(私钥/访问密码) | clientId(19 位), clientSecret(64 位) | accessKey, accessSecret | clientId, clientSecret |
+| 是否需提前建应用 | 是 | 是 | 是(必须) | 是(工具未接入 API 创建) | 是(按包名查 appId) |
+| **状态查询** | ✅ `app-info`(版本/审核状态/审核意见/更新时间/更新说明) | ◐ `dev/query` 仅返回线上最新版本;无审核状态、审核意见、更新时间、更新说明 | ✅ `app/info`(版本/审核状态/审核意见/更新时间/更新说明) | ✅ `app.query.details`(版本/审核状态/审核意见/更新说明;时间字段接口常不返回) | ✅ `get-app-current-release`(版本/审核状态/审核意见)+ `get-app-detail`(补发布时间/版本特性) |
+| **只上传不提审** | ✅ 传包与 `app-submit` 分离 | ❌ `/dev/push` 调用即进入更新流程 | ✅ 文件上传与 `app/upd` 发布提交分离 | ✅ `app.upload.apk.app` 返回流水号,`app.sync.update.app` 再提交 | ✅ 上传绑定与 `submit-audit` 分离 |
+| 更新说明字段 | `app-language-info` 的 `description`(读取时取 `languages[].newFeatures`) | `appInfo.desc` | `update_desc` | `updateDesc`(5~200 字符,由接口校验) | `update-language-info` 的 `languageInfoList[].newFeature` |
+| 更新时间来源 | `appInfo.updateTime` / `releaseTime` | 无(显示"更新时间未知") | `update_time`(中文日期格式,展示时统一格式) | 无稳定字段(`updateTime`/`scheOnlineTime`,常缺失) | `get-app-detail` 的 `publishInfo.releaseTime`(ISO 带时区) |
+| 已知限制 | 需开发者级凭证,运营角色 403 | 不支持仅上传;仅能查询线上版本 | 提交需先读取线上已有资料再替换 | 查询接口约 3 次/分钟限频;传包 ≤ 50 次/天 | 详情接口失败不影响主状态查询 |
+| 网页后台跳转 | `https://developer.huawei.com/consumer/cn/service/josp/agc/index.html` | `https://dev.mi.com/` | `https://open.oppomobile.com/` | `https://dev.vivo.com.cn/` | `https://developer.honor.com/cn/` |
 
-> 说明:凭证名称、接口路径以各市场官方最新文档为准,实现时以本表为骨架逐一核对参数细节。
+> 说明:凭证名称、接口路径以各市场官方最新文档为准;实现已按实测可用接口调整。
 
 ### 2.1 关键流程摘要
 
-- **华为**:`oauth2/v1/token` 取 token → `publish/v2/upload-url/for-obs`(带 fileName/contentLength/sha256)取上传地址 → `PUT` 上传(原样带回返回的 header)→ 更新应用文件信息(fileType=5 软件包)→ 查编译状态 → 更新语言信息(更新说明)→ `publish/v2(app-submit)` 或 v3 提交。传包与提交分两步,天然支持"只传不提审"。
-- **小米**:`/dev/push`,`RequestData`(JSON,含 userName/appInfo/synchroType)+ `SIG`(各参数 MD5 组成数组,用私钥 RSA 签名)+ 附件(apk/icon/screenshot)。`synchroType`:0=新增,1=更新包,2=内容更新。**icon 必传**。查询/类别接口另有,但**无审核状态查询**。
-- **OPPO**:`/developer/v1/token` 取 token → 查询应用详情 → `/resource/v1/upload/get-upload-url` 取上传地址+一次性 sign → `multipart` 上传 → 发布提交(带 api_sign)。
-- **vivo**:公共参数 method/access_key/timestamp/v/sign_method/sign(HMAC-SHA256,参数按 ascii 排序拼串)。文件方式:`app.sync.update.app`(同步直传,取流水号)或 `app.update.app`(异步,传 apkUrl 由 vivo 下载)。`onlineType` 控制上架类型。支持 API 创建应用。
-- **荣耀**:取 token → 获取上传地址(需预先计算并传入文件 sha256)→ `multipart` 上传(注意边界)→ 更新信息 → 提交审核。
+- **华为**:`oauth2/v1/token` 取 token → 查询 `publish/v2/app-info`;上传:`publish/v2/upload-url/for-obs`(带 appId/fileName/contentLength/sha256/releaseType=1)取 returnUrl+objectId+header → `PUT` 上传(原样带回返回的 header)→ `publish/v2/app-file-info`(fileType=5 绑定软件包);提审:有更新说明时先调 `publish/v2/app-language-info` 写 description → `publish/v2/app-submit`。未调用编译状态接口。
+- **小米**:`/dev/query`:`RequestData`(userName/packageName)+ `SIG` 表单 POST 查询线上版本;`/dev/push`:`RequestData`(userName/appInfo/synchroType=1,更新说明放 appInfo.desc)+ `apk` 附件 + `SIG`,调用即提交审核。SIG 明文超过单块上限时按密钥长度分段(1024 位 117 字节 / 2048 位 245 字节)RSA PKCS#1 v1.5 加密后拼接;`submitReview` 为空操作直接返回成功。
+- **OPPO**:`developer/v1/token` 取 token → `resource/v1/app/info` 查询;上传:`resource/v1/upload/get-upload-url` 取 upload_url + 一次性 sign → `multipart`(type=apk/sign/file)上传得 fileUrl;提交:`resource/v1/app/upd`(先从 app/info 拷贝线上已有资料字段,再替换 version_code/apk_url/update_desc 等,表单提交并带 api_sign)。
+- **vivo**:统一网关以表单方式 POST,公共参数 method/access_key/timestamp/format/v=1.0/sign_method=hmac/target_app_key=developer,响应为纯文本需手动解码 JSON;查询 `app.query.details`;上传 `app.upload.apk.app`(multipart,`file` 不参与签名)返回 serialnumber;提交 `app.sync.update.app`(apk=流水号,fileMd5,versionCode,onlineType=1,updateDesc)。
+- **荣耀**:`iam.developer.honor.com/auth/token` 取 token → `get-app-id?pkgName=` 查 appId → `get-app-current-release` 查当前版本与审核状态 → `get-app-detail` 补充 `publishInfo.releaseTime` 与 `languageInfo`(优先 zh-CN)的 `newFeature`(失败吞掉);上传:`get-file-upload-url`(fileName/fileType=100/fileSize/fileSha256)取 objectId → `file-upload` multipart → `update-file-info` 绑定;提审:先 `get-app-detail` 后局部更新 `update-language-info` 写 newFeature(仅当填写更新说明)→ `submit-audit`(releaseType=1)。
 
 ---
 
 ## 3. 功能需求映射
 
 ### a. 配置式(按包名管理凭证)
-- 以 **包名(packageName)** 为顶层维度,一个包名下挂载 5 个市场各自的凭证字段(appId/key/secret 等,见 §2 凭证列)。
-- 凭证 **本地持久化**,按包名列表可切换当前配置。
-- 各市场凭证独立启用/停用(未填全的市场在上传时置灰)。
-- **安全**:secret 私钥属敏感信息。默认使用 macOS Keychain 存储(`flutter_keychain`/`keychain_swift` 类插件);若落盘加密文件,须说明风险并提供"仅内存/退出清除"选项。
+- 以 **包名(packageName)** 为顶层维度,一个包名下挂载 5 个市场各自的凭证字段(见 §2 凭证列)。另有可选的应用名(displayName)便于识别。
+- **无显式启用开关**:按必填字段完整性自动判定状态——`未配置`(全空)/ `待完善`(部分填写)/ `已配置`(必填齐全);仅"已配置"的市场可勾选上传。
+- 凭证本地持久化;标题栏下拉菜单切换应用配置、新增配置、删除配置。
+- 每张市场卡片右上角「配置」打开凭证弹窗:字段表单(密钥类掩码可切换显示)、内嵌"官方文档"链接、凭证获取步骤、避坑提示;留空保存即清除该市场凭证。
+- 字段校验与清洗:
+  - 小米「小米账号」必须为邮箱格式(非手机号);
+  - 小米「公钥」支持直接拖入 `.cer`/DER/PEM 文件自动解析,保存前统一规范化为标准 PEM(容错头尾残缺/粘连/base64 容错);粘贴内容非法时保存前报错;
+  - 小米「私钥」保存前去除误粘贴的换行/制表符;
+  - 存在已填写字段但必填不全时禁止保存并提示缺失项。
+- **配置导入/导出**:单包 JSON 文件(`version: 1`,含 `profile.packageName/displayName/markets.<market>.fields`),含各市场敏感字段(明文,导出提示妥善保管);导入时忽略未知市场/未知字段,同名包已存在时询问是否覆盖。
+- **安全说明**:敏感字段当前落在本机沙盒 support 目录的独立文件(`market_credentials.json`),与明文 `app_profiles.json` 分离存放,但**未加密**。原因:内部工具未做正式开发者签名,macOS App Sandbox 下 Keychain 直接报 -34018;`pubspec.yaml` 中保留了 `flutter_secure_storage` 依赖,后续正式签名后可切回 Keychain。
 
 ### b. 读取展示(分市场最新状态)
-- 对当前包名,并发查询各市场:版本号、更新日期、审核状态,分卡片展示。
-- **小米限制**:无状态查询接口 → 该市场卡片显示"不支持 API 查询,请前往后台",并提供跳转按钮(e)。
-- 其余四市场展示:当前在架/审核中版本、状态文案、最近更新时间、审核意见(若接口返回)。
+- 对当前包名,并发查询各市场(凭证齐全才查询);状态为:版本号、更新时间、审核状态、更新说明、审核意见、错误信息;分卡片展示。
+- 卡片首行「当前版本 + versionName(versionCode) + 状态 pill(右对齐)」;第二行更新时间;更新时间统一格式化为 `yyyy-MM-dd HH:mm:ss`(兼容 ISO 带时区与 OPPO 中文日期),缺失时显示"更新时间未知";更新说明/审核意见最多两行展示,点击弹窗查看全文并支持"一键复制"。
+- 查询失败时展示错误摘要(最多 3 行),点击弹窗查看完整错误并"一键复制"。
+- **刷新策略**:全局刷新按钮 + 单卡片刷新按钮;单市场/全部刷新有 5 秒冷却(期间提示"刷新过于频繁，请 5 秒后再试");切换配置、保存配置、导入、删除配置后自动强制刷新全部。
+- 各市场状态映射为统一枚举 `ReviewStatus`:unknown / notFound / reviewing / approved / rejected / published / draft。
+- 各市场差异:
+  - **小米**:通过 `/dev/query` 查询线上版本,有 `packageInfo` 显示"已上架",否则"未上架/未创建";无审核状态、无更新时间、无更新说明/审核意见;
+  - **vivo/小米**:无更新时间接口字段,显示"更新时间未知";
+  - **荣耀**:时间与更新说明由 `get-app-detail` 补充;
+  - 若某市场官方不支持查询时回退显示"不支持 API 查询,请前往后台"(当前五市场均开启查询)。
 
 ### c. 上传并审核
-- 拖拽 APK 文件到窗口指定文件(也支持点击选择)。
-- 输入框填写"更新说明"(各市场有长度限制,UI 做校验与截断提示)。
-- 勾选目标市场(仅勾选的市场执行),点击"上传并提交审核",并发/顺序按市场上传 + 提审。
-- 展示每市场实时进度与结果(成功/失败+原因)。
+- 拖拽 APK 文件到窗口指定区域(也支持点击选择);支持 `.apk`,不支持 AAB。
+- 解析并展示:文件名、大小、versionName、versionCode、包名;解析失败或包名与当前配置不一致时给出告警(不阻断上传)。
+- 更新说明输入框(选填,多行,不限制长度,由各市场接口校验)。
+- 市场多选:仅凭证齐全且符合当前模式的市场可选;提供「全选」「反选」;默认勾选全部已配置市场(仅上传模式过滤小米)。
+- 模式切换「上传并提交审核 / 仅上传不提审」(记住上次选择);点击主按钮并发执行各市场流程,逐市场展示上传/提交进度与最终结果,完成后自动刷新状态。
 
 ### d. 只上传、不提交审核
-- 增加"仅上传不提审"开关/按钮。
+- 模式切换为"仅上传不提审"(开关状态持久化到 shared_preferences)。
 - 支持市场:华为、OPPO、vivo、荣耀(接口层面上传与提审分离)。
-- **不支持市场:小米**(push 即进入更新流程)→ UI 上小米在"仅上传"模式下置灰并提示。
+- **不支持市场:小米** → 该模式下小米卡片置灰并提示"该市场不支持仅上传",已勾选的小米会被自动移除。
 - 用途:一键把包装进各市场后台草稿,用户再手动补充资质/资料后自行提审。
 
 ### e. 每市场跳转 Web
-- 每个市场卡片提供"打开后台"按钮,用 `url_launcher` 打开对应管理页面(见 §2 跳转列,尽量定位到该包名的应用详情/版本页)。
+- 每个市场卡片右上角提供「后台」按钮,用 `url_launcher` 打开对应管理页面(见 §2 跳转列)。
+- 凭证弹窗提供「官方文档」按钮打开该市场凭证获取文档。
+
+### f. 本地日志与导出
+- 所有市场 HTTP 请求/响应/错误通过 Dio 拦截器输出为单行日志,同时打印到控制台并写入日志文件;不区分 debug/release(测试环境不挂载)。
+- 敏感信息脱敏:键名包含 secret/password/privatekey/token/mobile/phone/email/username 或等于 sign/sig/signature/test_desc/remark 时值替换为 `***`;字符串内容中的手机号、邮箱正则遮蔽;单条日志超过 8000 字符截断。
+- 操作日志:查询结果(`query` 标签)、上传开始与各市场状态变化(`upload` 标签)。
+- 文件按日期分文件:Application Support 下 `logs/yyyy-MM-dd.log`,写入失败静默(不影响主流程)。
+- 标题栏「日志」按钮可将全部日志打包为 zip 导出(文件选择保存,默认名 `apk_market_uploader_logs_yyyyMMdd_HHmmss.zip`),无日志时提示"暂无日志"。
 
 ---
 
@@ -76,35 +101,56 @@
 ```
 AppProfile {
   packageName: String        // 唯一键
-  displayName: String        // 应用名(便于识别)
+  displayName: String        // 应用名(可空,便于识别)
   markets: Map<MarketType, MarketCredential>
 }
 
 MarketCredential {
-  enabled: bool
-  // 各市场字段不同,统一用加密存储的 KV:
+  type: MarketType
+  fields: Map<String, String>   // 加载时已合并明文与敏感字段
+  // 派生属性: isConfigured(必填齐全) / isIncomplete(部分填写)
+  //           / missingRequiredLabels / hasAnyValue
   //  华为: clientId, clientSecret, appId
   //  小米: userName, publicKey, privateKey
   //  OPPO: clientId, clientSecret
   //  vivo: accessKey, accessSecret
   //  荣耀: clientId, clientSecret
-  fields: Map<String, String>   // 敏感值走 Keychain,非敏感值走配置文件
+}
+
+MarketInfo / CredentialFieldSpec {   // 各市场元信息
+  displayName, fields(key/label/required/secret/multiline/fileDrop/email/hint),
+  supportsStatusQuery, supportsUploadOnly, consoleUrlBuilder,
+  guideUrl, guideSteps, guidePitfalls
 }
 
 MarketType { huawei, xiaomi, oppo, vivo, honor }
 
-// 运行时
-ApkInfo { filePath, fileName, size, sha256, md5, versionCode, versionName, packageName }
-UploadTask { market, state: idle|uploading|submitted|success|failed, message, progress }
+ApkInfo { filePath, fileName, size,
+          packageName, versionCode, versionName,
+          md5, sha256, parseFailed }
+
+ApkStatus { market, ok, versionName, versionCode,
+            status: ReviewStatus?, updatedAt, auditOpinion,
+            updateDesc, error }
+
+ReviewStatus { unknown, notFound, reviewing, approved, rejected, published, draft }
+
+UploadTask { market, state: idle|uploading|uploaded|submitting|success|failed,
+             message, progress }
+UploadMode { uploadAndSubmit, uploadOnly }
+
+UploadResult { ok, refId, extra: Map<String,String>, error }
+SubmitResult { ok, error }
 ```
 
 ---
 
 ## 5. 持久化方案
 
-- **配置(非敏感)**:`path_provider` 定位 macOS Application Support 目录,存 JSON(`app_profiles.json`),记录包名列表与各市场非敏感字段。
-- **敏感凭证(macOS Keychain)**:`flutter_keychain` 或 `keychain_access`,`genericPassword` 按 `packageName + market + fieldKey` 存 secret/privateKey/clientSecret。
-- **最近选择**:记住上次选中的包名、上次勾选的市场、"仅上传"开关状态。
+- **配置(非敏感)**:`path_provider` 定位 macOS Application Support 目录,存 JSON(`app_profiles.json`),记录包名列表、应用名与各市场非敏感字段。
+- **敏感凭证**:独立文件 `market_credentials.json`(同在 Application Support 目录,按包名/市场组织),首次加载时与明文字段合并;**当前为明文存储,未走 Keychain**(原因见 §3.a 安全说明)。配置文件导入/导出为单独的单包 JSON,格式见 §3.a。
+- **轻量首选项**:`shared_preferences` 只存 `last_selected_package`(上次选中的包名)与 `upload_only`(仅上传开关);不持久化上次勾选市场与更新说明。
+- **运行日志**:`Application Support/logs/yyyy-MM-dd.log`。
 
 ---
 
@@ -112,20 +158,20 @@ UploadTask { market, state: idle|uploading|submitted|success|failed, message, pr
 
 | 能力 | 依赖 |
 |---|---|
-| HTTP 请求 | `dio`(带拦截器,便于各市场签名/token 注入) |
-| 文件拖放(桌面) | `desktop_drop`(macOS 拖拽 APK) |
-| 文件选择 | `file_picker` |
-| 打开网页 | `url_launcher` |
+| HTTP 请求 | `dio`(connect 20s / receive 120s;拦截器挂日志脱敏,便于各市场签名/token 注入) |
+| 状态管理 | `flutter_riverpod`(StateNotifier) |
+| 文件拖放(桌面) | `desktop_drop`(macOS 拖拽 APK;配置弹窗拖入小米公钥文件) |
+| 文件选择/保存 | `file_picker`(选择 APK、导入/导出配置 JSON、导出日志 zip) |
+| 打开网页 | `url_launcher`(后台与官方文档) |
 | 路径/配置存储 | `path_provider` + 手写 JSON |
-| Keychain | `flutter_keychain` |
-| 哈希(MD5/SHA256) | `crypto` |
-| RSA 签名(小米) | `pointycastle`(RSA/NONE/PKCS1Padding) |
-| 包格式 | 仅 APK(不支持 AAB) |
+| 轻量首选项 | `shared_preferences` |
+| 敏感凭证存储 | 当前自定义 `SecretStore` 写独立 JSON 文件;`flutter_secure_storage` 已引入未启用(待正式签名后切回 Keychain) |
+| 哈希(MD5 / SHA256) | `crypto` |
+| RSA 公钥解析与加密(小米) | `pointycastle`(RSA/NONE/PKCS1Padding)+ `asn1lib` |
+| 压缩/解压 | `archive`(APK 解 zip、日志 zip 打包) |
 | APK 元信息解析 | **纯 Dart 自研**:`archive` 打开 APK → 解析二进制 `AndroidManifest.xml`(最小 AXML reader),详见 §6.1 |
-| 状态管理 | `riverpod`(推荐)或 `provider` |
-| 本地存储(可选替代 JSON) | `shared_preferences` 存轻量首选项 |
-
-> UI 库:项目已引入 `material_ui`,可按需使用;不强制。
+| 包格式 | 仅 APK(不支持 AAB) |
+| UI | Flutter Material + 自定义主题/组件(`theme.dart`/`widgets.dart`);`pubspec.yaml` 中的 `material_ui` 未实际使用 |
 
 ### 6.1 APK 解析方案(已定)
 
@@ -135,9 +181,9 @@ UploadTask { market, state: idle|uploading|submitted|success|failed, message, pr
   - `android:versionCode`(`TYPE_INT_DEC` 内联 4 字节)
   - `android:versionName`(字符串池 index)
 - 这三项均为 manifest 根标签内联值,**无需解析 `resources.arsc`**,实现有界可靠。
-- 小工具:`services/axml_reader.dart`(StringPool + 头部 + 根节点属性遍历,注意小端字节序)。
-- **兜底**:解析失败时,UI 允许用户手填 versionName/versionCode。
-- 哈希(`crypto`):`md5`(小米/vivo 校验用)、`sha256`(华为/荣耀上传地址用),上传前对 APK 文件流式计算。
+- 文件:`services/axml_reader.dart`(StringPool + 头部 + 根节点属性遍历,注意小端字节序)。
+- **兜底**:解析失败置 `parseFailed=true`,卡片提示"AndroidManifest 解析失败，请手动核对包名与版本信息";**手填编辑 UI 暂未实现**。
+- 哈希(`crypto`):`md5`(小米/vivo/OPPO 校验用)、`sha256`(华为/荣耀上传地址用),上传前对 APK 文件流式计算(编排器统一预计算一次复用)。
 
 ---
 
@@ -145,57 +191,70 @@ UploadTask { market, state: idle|uploading|submitted|success|failed, message, pr
 
 ```
 lib/
-  main.dart
-  app.dart                     // MaterialApp / 主题 / 路由
+  main.dart                      // 初始化 SharedPreferences + ProviderScope
+  app.dart                       // MaterialApp / 主题 / 入口 HomePage
+  app_state.dart                 // 全局 UI 状态快照(AppState)
   models/
     app_profile.dart
     market_credential.dart
-    market_type.dart
+    market_type.dart             // 五市场元信息:字段/能力/指引/后台 URL
     apk_info.dart
-    upload_task.dart
+    apk_status.dart              // ReviewStatus + ApkStatus
+    upload_task.dart             // UploadState / UploadMode / UploadTask
   storage/
-    profile_repository.dart    // JSON 持久化
-    secret_store.dart          // Keychain 封装
+    profile_repository.dart      // app_profiles.json + 聚合 SecretStore
+    secret_store.dart            // market_credentials.json(敏感字段当前明文文件)
+    profile_transfer.dart        // 单包配置 JSON 导入/导出编解码
   markets/
-    market_client.dart         // 抽象接口:queryStatus / uploadApk / submitReview / buildWebUrl
+    market_client.dart           // 抽象接口 + UploadResult/SubmitResult + 日志拦截器与脱敏
+    market_client_factory.dart   // createMarketClient
+    hash_util.dart               // 文件 MD5/SHA256
     huawei_client.dart
     xiaomi_client.dart
     oppo_client.dart
     vivo_client.dart
     honor_client.dart
-    signing/                   // 各市场签名算法(hmac/rsa/md5)
+    signing/
+      xiaomi_signer.dart         // SIG 生成、公钥/证书解析规范化、分段 RSA 加密
+      vivo_signer.dart           // HMAC-SHA256 签名
   services/
-    apk_inspector.dart         // 解析包体(archive + 自研 AXML)
-    axml_reader.dart           // 二进制 AndroidManifest.xml 最小解析
-    upload_orchestrator.dart   // 编排:勾选市场 -> 上传 -> (可选)提审
+    apk_inspector.dart           // 解析包体(archive + 自研 AXML)+ 摘要计算
+    axml_reader.dart             // 二进制 AndroidManifest.xml 最小解析
+    upload_orchestrator.dart     // 并发编排:上传 -> (可选)提审,逐市场回调
+    app_logger.dart              // 按日期分文件日志 + zip 导出
+  providers/
+    app_controller.dart          // Riverpod 状态控制:配置 CRUD/刷新/选择 APK/上传
   ui/
-    pages/
-      profile_page.dart        // 包名列表 + 切换
-      config_page.dart         // 各市场凭证编辑
-      home_page.dart           // 主:状态展示 + 拖拽上传
-    widgets/
-      market_status_card.dart
-      market_checkbox_list.dart
-      drop_target.dart
-      update_desc_field.dart
-providers/ ...                 // riverpod
+    home_page.dart               // 标题栏 + 无配置空态 + 左右两栏主界面
+    upload_panel.dart            // APK 拖拽/信息/更新说明/市场多选/模式/进度
+    market_status_card.dart      // 单市场状态卡片(版本/pill/时间/详情/错误弹窗)
+    market_credential_dialog.dart// 凭证配置弹窗(字段 + 指引 + 避坑 + 官方文档)
+    profile_add_dialog.dart      // 新增应用配置弹窗
+    profile_transfer_actions.dart// 标题栏 导入/导出 配置
+    log_export_action.dart       // 标题栏 日志 导出
+    theme.dart / widgets.dart    // 颜色/主题/通用组件
+test/                            // 51 个单测/组件测(见 §12)
 ```
 
 ### 7.1 MarketClient 抽象
 
 ```dart
 abstract class MarketClient {
+  MarketClient(this.credential, {required this.packageName, Dio? dio});
+
   MarketType get type;
-  bool get supportsStatusQuery;      // 小米=false
+  bool get supportsStatusQuery;      // 当前五市场均为 true(小米仅线上版本)
   bool get supportsUploadOnly;       // 小米=false
-  Future<ApkStatus> queryStatus();   // 版本/日期/审核状态
+  Future<ApkStatus> queryStatus();   // 版本/时间/审核状态/审核意见/更新说明
   Future<UploadResult> uploadApk(ApkInfo apk, {String? updateDesc});
-  Future<SubmitResult> submitReview({String? updateDesc, String? remark});
-  String buildWebConsoleUrl(String packageName); // 跳转后台
+  Future<SubmitResult> submitReview({String? updateDesc, UploadResult? upload});
+  String buildWebConsoleUrl();       // 跳转后台(带包名定位)
 }
 ```
 
-统一接口让"上传并审核 / 仅上传"两条路径复用同一批客户端,差异由 `supportsUploadOnly` 标记驱动 UI。
+- 默认 `Dio` 由基类创建(非测试环境挂脱敏日志拦截器),测试可注入自定义 `dio`。
+- 统一接口让"上传并审核 / 仅上传"两条路径复用同一批客户端,差异由 `supportsUploadOnly` 驱动的 UI 与编排器判断(小米不支持仅上传时,其上传流程后仍视为已提交)。
+- 各客户端实例按需创建,内部缓存本次会话的 token / appId。
 
 ---
 
@@ -203,60 +262,74 @@ abstract class MarketClient {
 
 ### 8.1 上传并审核
 ```
-拖入 APK -> 解析(包名/version/sha256/md5)
-  -> 校验包名与当前配置一致(不一致则告警)
-  -> 勾选市场 + 填更新说明
-  -> [仅上传=off] 对每个勾选市场: uploadApk -> submitReview
-  -> 逐市场展示进度/结果
-```
-### 8.2 仅上传
-```
-同上,但对每个市场只执行 uploadApk,跳过 submitReview;
-小米市场在此模式下禁用。
+选择配置(默认上次选中,首次为列表第一个,自动刷新状态)
+  -> 拖入/选择 APK -> ApkInspector 解析(packageName/version/sha256/md5)
+  -> 展示元信息,包名与配置不一致时告警(不阻断)
+  -> 默认勾选已配置市场 + 填更新说明(可选)
+  -> 上传并提交审核:对每个勾选市场并发 uploadApk -> submitReview
+  -> 逐市场展示进度/结果,完成后强制刷新各市场状态
 ```
 
-### 8.3 华为/荣耀上传注意
-- 需先算 APK 的 sha256 再调"获取上传地址";PUT/multipart 上传时**原样携带接口返回的 header**;vivo 的 sign 计算对上传接口去除 file 参数。
+### 8.2 仅上传
+```
+同上,但对每个市场只执行 uploadApk,跳过 submitReview,
+结果为"已上传(未提交审核)";
+小米在该模式下不可勾选(已勾选会被移除)。
+```
+
+### 8.3 上传注意
+- 华为/荣耀需先算 APK 的 sha256 再调"获取上传地址";华为 PUT 上传时**原样携带接口返回的 header**;华为绑定文件用 `app-file-info`(fileType=5)。
+- 荣耀上传返回 objectId 后需 `update-file-info` 绑定;提审写 newFeature 需先取详情再局部更新。
+- OPPO 发布接口要求完整资料,提交前先 `app/info` 读取线上已有资料并拷贝;上传时 multipart 带一次性 sign。
+- vivo 上传 `file` 字段不参与签名;提审时 `onlineType` 固定 1(实时上架);各接口响应为纯文本,需手动解码 JSON;vivo 查询限频(约 3 次/分钟)。
+- 小米 SIG 明文按密钥长度分段加密;账号为邮箱,私钥/密码错误(-20014)见避坑提示。
+- 上传失败返回可读错误;网络异常统一提示"网络错误:无法连接市场接口(检查网络/代理)"。
 
 ---
 
 ## 9. UI 布局(macOS)
 
-- **左侧**:包名(profile)列表 + "新增/编辑配置"。
-- **右侧主区(顶部)**:5 个市场状态卡片,各显示 版本号 / 更新日期 / 审核状态 / "打开后台"按钮 / "刷新"。
-- **右侧主区(中部)**:拖拽区(显示已选 APK:文件名、versionName、versionCode、大小)。
-- **右侧主区(下部)**:更新说明输入框;市场多选框(仅启用且凭证完整的可选);两个主按钮:「上传并提交审核」「仅上传不提审」;进度/日志区。
-- **配置页**:每个市场一个分组表单,字段随市场不同(见 §2 凭证列),敏感字段输入后掩码显示,保存进 Keychain。
+- **标题栏**:左起品牌标 + 配置切换下拉(展示应用名/包名、`x / 5 个市场已配置`、`n 个市场待补全` pill;下拉内切换配置、删除配置、新增应用配置) + 右侧「导入」「导出」「日志」按钮。
+- **无配置空态**:提示"还没有应用配置",提供「新增配置」「导入配置」。
+- **有配置时两栏**(左栏宽 380/440 随窗口宽度):
+  - **左栏**:「市场状态」标题 +「刷新」按钮;5 张市场状态卡片(华为/小米/OPPO/vivo/荣耀)纵向排列。
+  - **卡片**:顶部市场标识 + 名称 + 右上角「配置」「后台」「刷新」;内容区显示状态 pill 与详情:
+    - 已配置且查询成功:首行当前版本 + 状态 pill(右对齐);第二行更新时间;其下可附更新说明、审核意见(两行截断,点击弹窗复制);
+    - 未配置/待完善/待刷新/查询失败各展示对应提示,错误可点击弹窗复制。
+  - **右栏**:「发布 APK」标题;拖拽/点击选择 APK 区域;APK 信息卡(文件名/大小/版本、包名/versionName/versionCode、解析失败与包名不一致告警、更换/移除);更新说明输入框;发布市场选择(全选/反选,凭证不全置灰,仅上传模式下小米置灰并提示);模式切换(上传并提交审核 / 仅上传不提审)与主操作按钮;上传进度区(逐市场状态与错误)。
+- **配置弹窗**:按市场动态渲染字段表单;敏感字段掩码与显隐切换;小米公钥支持拖入文件;底部含官方文档按钮、凭证获取步骤、避坑提示。
 
 ---
 
 ## 10. 校验与错误处理
 
-- 包名一致性:解析出的包名须等于当前 profile 包名,否则阻断上传。
-- 凭证完整性:市场必填字段未填 → 上传选项置灰并提示。
-- 更新说明长度:按各市场上限实时校验(vivo 5~200 等)。
-- Token 失效:各市场 token 有有效期(如 OPPO 48h),拦截器自动重取。
-- 角色/权限错误(如华为提审 403):明确提示"该 API 客户端缺少 APP 管理员角色"。
-- 网络代理:华为/荣耀接口可能被公司代理拦截(仅返回 Forbidden),需支持直连提示。
+- 包名一致性:解析出的包包名与当前配置不一致时**仅告警**,不阻断上传(仍上传到当前配置的市场);解析失败只提示核对元信息。
+- 凭证完整性:必填字段未填 → 卡片显示"未配置/待完善",不可勾选上传;已配置字段不足时保存配置给出缺失项提示;配置不全时查询结果为"缺少凭证：xxx"或"未配置"。
+- 更新说明:选填,前端不做长度校验,由各市场接口判定(如 vivo 5~200);失败原因展示在对应市场进度中。
+- 刷新冷却:单市场/全部刷新 5 秒防抖,冷却期内提示用户。
+- Token 处理:OPPO token 缓存至过期前 60s 自动重取;华为/荣耀 token 与荣耀 appId 在单客户端实例内缓存(查询/上传过程中复用,重新创建客户端会重新获取)。
+- 角色/权限错误:华为 403 明确提示"请确认使用开发者级凭证创建的 API 客户端(项目保持 N/A、角色含管理员/APP管理员)";OPPO Client ID 长度错误回显当前位数并给出获取路径提示;小米 -20014 在配置弹窗避坑提示中给出排查步骤。
+- 网络代理:华为/荣耀接口可能被公司代理拦截(仅返回 Forbidden),查询失败详情弹窗可一键复制完整错误便于排查。
+- 日志:写文件失败静默,不影响主流程;请求/响应日志已脱敏并截断。
 
 ---
 
 ## 11. 已知限制与待确认
 
-1. **小米无法查询审核状态** → b 功能小米卡片只能跳转后台。
-2. **小米无"只上传不提审"** → d 功能小米禁用。
-3. **除 vivo 外均需先在网页后台建应用** → 工具首次接入某包名要有引导提示。
-4. 各市场接口路径/字段会随平台迭代变化,实现前逐一对照官方最新文档。
-5. ~~APK 解析选型~~ **已定**:纯 Dart 自研最小 AXML 解析(见 §6.1),失败时手填兜底。
-6. ~~是否支持 AAB~~ **已定**:不支持,仅 APK。
-7. 多语言更新说明、定时上架(onlineType)等高级字段 v1 是否纳入。
+1. **小米状态查询仅线上版本** → 无审核中版本/审核状态/审核意见/更新时间/更新说明;卡片只显示"已上架/未上架或未创建"与"更新时间未知"。
+2. **vivo 无更新时间字段**(接口常不返回 `updateTime`/`scheOnlineTime`)→ 卡片显示"更新时间未知"。
+3. **小米无"只上传不提审"** → 仅上传模式下置灰禁用。
+4. **五市场均需先在网页后台建应用并绑定包名** → vivo 虽有官方 API 创建能力,本工具未接入;荣耀未建应用时按包名查 appId 会提示先创建。
+5. **敏感凭证明文落盘**(沙盒 support 目录独立文件),因内部构建未正式签名无法使用 Keychain;后续正式签名后可切回 `flutter_secure_storage`。
+6. **未实现项**:更新说明前端长度校验、APK 解析失败手填 versionName/versionCode 的 UI、多语言更新说明、定时上架(onlineType 固定实时上架)、vivo API 创建应用。
+7. 各市场接口路径/字段随平台迭代变化;荣耀已通过 `get-app-detail` 补充发布时间与更新说明。
+8. ~~APK 解析选型~~ **已定**:纯 Dart 自研最小 AXML 解析(见 §6.1)。
+9. ~~是否支持 AAB~~ **已定**:不支持,仅 APK。
 
 ---
 
-## 12. 里程碑建议
+## 12. 当前状态与验证
 
-- M1:项目骨架 + profile 配置持久化(Keychain)+ 包名切换。
-- M2:抽象 MarketClient + 华为/vivo 打通"查询状态"。
-- M3:上传能力(先华为 + OPPO),拖拽 + 更新说明 + 勾选上传。
-- M4:补齐小米(RSA 签名)、荣耀;"仅上传不提审"开关。
-- M5:跳转后台、错误处理、UI 打磨、打包 macOS。
+- 已实现:配置管理(基于凭证完整性的可用性判定 + 导入导出 + 指引内嵌)、五市场状态查询、拖拽上传与并发编排、仅上传模式、日志记录与导出。
+- 自动化测试:`flutter test`,当前 51 个用例全部通过;覆盖各市场客户端请求/签名/状态映射(华为/小米/OPPO/vivo/荣耀)、小米公钥规范化与分段 RSA 加解密、状态卡片布局与时间格式、凭证弹窗校验与指引、配置导入导出、日志落盘与 zip 导出、APK 解析。
+- 后续候选项(未排期):小米/vivo 更新时间替代来源(若官方新增接口)、APK 解析失败手填 UI、更新说明长度校验、多语言/定时上架、正式签名后恢复 Keychain 存储。

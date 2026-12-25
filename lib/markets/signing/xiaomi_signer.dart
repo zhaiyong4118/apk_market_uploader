@@ -11,6 +11,7 @@ import 'package:pointycastle/export.dart';
 /// 流程:对每个参数(文件则取整文件 MD5)计算 MD5,组成
 /// `{"password": 访问密码(私钥), "sig":[{"name":..,"hash":..}]}`,
 /// 再用开放平台分配的公钥做 RSA(PKCS#1 v1.5)加密,输出小写十六进制。
+/// 明文超过单块上限时按密钥长度分段加密后拼接(官方示例同此方式)。
 class XiaomiSigner {
   const XiaomiSigner();
 
@@ -29,13 +30,19 @@ class XiaomiSigner {
       ],
     });
     final publicKey = parsePublicKey(publicKeyPem);
-    final cipher = PKCS1Encoding(RSAEngine())
-      ..init(
-        true,
-        PublicKeyParameter<RSAPublicKey>(publicKey),
-      );
-    final encrypted = cipher.process(Uint8List.fromList(utf8.encode(payload)));
-    return _hex(encrypted);
+    final data = Uint8List.fromList(utf8.encode(payload));
+    // PKCS#1 v1.5 单块可加密长度 = 密钥字节数 - 11(1024位=117, 2048位=245)。
+    final keyBytes = (publicKey.modulus!.bitLength + 7) ~/ 8;
+    final maxChunk = keyBytes - 11;
+    if (maxChunk <= 0) throw const FormatException('小米公钥长度异常');
+    final out = BytesBuilder(copy: false);
+    for (var i = 0; i < data.length; i += maxChunk) {
+      final end = min(i + maxChunk, data.length);
+      final cipher = PKCS1Encoding(RSAEngine())
+        ..init(true, PublicKeyParameter<RSAPublicKey>(publicKey));
+      out.add(cipher.process(Uint8List.sublistView(data, i, end)));
+    }
+    return _hex(out.toBytes());
   }
 
   static String md5Hex(List<int> bytes) => md5.convert(bytes).toString();

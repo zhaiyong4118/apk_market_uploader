@@ -10,6 +10,7 @@ import '../models/market_credential.dart';
 import '../models/market_type.dart';
 import '../models/upload_task.dart';
 import '../services/apk_inspector.dart';
+import '../services/app_logger.dart';
 import '../services/upload_orchestrator.dart';
 import '../storage/profile_repository.dart';
 import '../storage/profile_transfer.dart';
@@ -195,9 +196,19 @@ class AppController extends StateNotifier<AppState> {
       return ApkStatus.notSupported(m);
     }
     try {
-      return await client.queryStatus();
+      final result = await client.queryStatus();
+      AppLogger.instance.log(
+        'query',
+        '${m.displayName} ok=${result.ok} status=${result.status?.name} '
+            'v=${result.versionName}(${result.versionCode}) '
+            'time=${result.updatedAt}'
+            '${result.error == null ? '' : ' err=${result.error}'}',
+      );
+      return result;
     } catch (e) {
-      return ApkStatus.failed(m, _err(e));
+      final result = ApkStatus.failed(m, _err(e));
+      AppLogger.instance.log('query', '${m.displayName} 异常: ${result.error}');
+      return result;
     }
   }
 

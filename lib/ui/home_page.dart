@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/app_profile.dart';
 import '../models/market_type.dart';
 import '../providers/app_controller.dart';
+import 'log_export_action.dart';
 import 'market_status_card.dart';
 import 'profile_add_dialog.dart';
 import 'profile_transfer_actions.dart';
@@ -186,6 +187,8 @@ class _Header extends StatelessWidget {
           ),
           const SizedBox(width: 12),
           ProfileTransferActions(profile: profile),
+          const SizedBox(width: 8),
+          const LogExportAction(),
         ],
       ),
     );

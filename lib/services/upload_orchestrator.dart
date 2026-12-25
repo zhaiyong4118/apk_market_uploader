@@ -5,6 +5,7 @@ import '../models/apk_info.dart';
 import '../models/market_type.dart';
 import '../models/upload_task.dart';
 import 'apk_inspector.dart';
+import 'app_logger.dart';
 
 /// 上传编排:对勾选市场并发执行"上传 ->(可选)提审",逐市场回调进度。
 class UploadOrchestrator {
@@ -23,6 +24,11 @@ class UploadOrchestrator {
   }) async {
     // 计算摘要(若上层未预置),供各市场复用,避免重复读大包。
     final prepared = await _ensureHashes(apk);
+    AppLogger.instance.log(
+      'upload',
+      '开始 ${mode.name}: ${apk.versionName ?? '-'}(${apk.versionCode ?? '-'}) '
+          '-> ${markets.map((m) => m.displayName).join('、')}',
+    );
 
     final futures = <Future<void>>[];
     for (final m in markets) {
@@ -43,9 +49,14 @@ class UploadOrchestrator {
     String? updateDesc,
     void Function(UploadTask) onTask,
   ) async {
-    void emit(UploadState state, {String? message}) => onTask(
-          UploadTask(market: market, state: state, message: message),
-        );
+    void emit(UploadState state, {String? message}) {
+      AppLogger.instance.log(
+        'upload',
+        '${market.displayName} ${state.name}'
+        '${message == null ? '' : ': $message'}',
+      );
+      onTask(UploadTask(market: market, state: state, message: message));
+    }
 
     try {
       emit(UploadState.uploading, message: '上传中…');

@@ -7,6 +7,7 @@ import '../models/apk_info.dart';
 import '../models/apk_status.dart';
 import '../models/market_credential.dart';
 import '../models/market_type.dart';
+import '../services/app_logger.dart';
 
 /// 上传(传包)结果;[refId] 为后续提审所需的引用(如流水号/objectId)。
 class UploadResult {
@@ -53,9 +54,10 @@ abstract class MarketClient {
       receiveTimeout: const Duration(seconds: 120),
       responseType: ResponseType.json,
     ));
-    // 调试期打印请求/响应 JSON（敏感字段脱敏），便于核对各市场接口字段。
-    if (kDebugMode && !const bool.fromEnvironment('FLUTTER_TEST')) {
-      dio.interceptors.add(_debugLogInterceptor());
+    // 请求/响应 JSON 写入日志文件（敏感字段脱敏），便于排查各市场接口。
+    // 测试环境无默认 dio 路径，跳过挂载避免污染测试。
+    if (!const bool.fromEnvironment('FLUTTER_TEST')) {
+      dio.interceptors.add(_logInterceptor());
     }
     return dio;
   }
@@ -87,36 +89,42 @@ abstract class MarketClient {
 
 const _maxLogLength = 8000;
 
-Interceptor _debugLogInterceptor() => InterceptorsWrapper(
+Interceptor _logInterceptor() => InterceptorsWrapper(
       onRequest: (options, handler) {
         final uri = options.uri;
-        debugPrint('[net] --> ${options.method} ${uri.host}${uri.path}');
+        _log('[net] --> ${options.method} ${uri.host}${uri.path}');
         if (uri.queryParameters.isNotEmpty) {
-          debugPrint('[net]     query: ${_safeLog(uri.queryParameters)}');
+          _log('[net]     query: ${_safeLog(uri.queryParameters)}');
         }
         final data = options.data;
         if (data is FormData) {
           final fields = {for (final e in data.fields) e.key: e.value};
-          debugPrint(
+          _log(
               '[net]     form: ${_safeLog(fields)} files=${data.files.map((f) => f.key).toList()}');
         } else if (data != null) {
-          debugPrint('[net]     body: ${_safeLog(data)}');
+          _log('[net]     body: ${_safeLog(data)}');
         }
         handler.next(options);
       },
       onResponse: (response, handler) {
         final req = response.requestOptions;
-        debugPrint(
+        _log(
             '[net] <-- ${response.statusCode} ${req.uri.host}${req.uri.path} ${_safeLog(response.data)}');
         handler.next(response);
       },
       onError: (e, handler) {
         final req = e.requestOptions;
-        debugPrint(
+        _log(
             '[net] <!! ${e.response?.statusCode ?? ''} ${req.uri.host}${req.uri.path} ${e.message} ${_safeLog(e.response?.data)}');
         handler.next(e);
       },
     );
+
+/// 同时输出到控制台与本地日志文件。
+void _log(String message) {
+  debugPrint(message);
+  AppLogger.instance.log('net', message);
+}
 
 /// 脱敏后序列化为单行 JSON;过长时截断。
 String _safeLog(Object? data) {

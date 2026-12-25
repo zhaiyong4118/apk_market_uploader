@@ -294,11 +294,16 @@ class _Body extends StatelessWidget {
                     fontSize: 11.5, color: AppColors.textTertiary),
               ),
             const SizedBox(width: 8),
+            _pill,
+          ],
+        ),
+        const SizedBox(height: 5),
+        Row(
+          children: [
             const Icon(Icons.schedule,
                 size: 12, color: AppColors.textTertiary),
-            const SizedBox(width: 3),
-            Flexible(
-              flex: 2,
+            const SizedBox(width: 4),
+            Expanded(
               child: Text(
                 s.updatedAt ?? '更新时间未知',
                 maxLines: 1,
@@ -307,8 +312,6 @@ class _Body extends StatelessWidget {
                     fontSize: 11.5, color: AppColors.textSecondary),
               ),
             ),
-            const SizedBox(width: 8),
-            _pill,
           ],
         ),
         if ((s.updateDesc ?? '').trim().isNotEmpty) ...[

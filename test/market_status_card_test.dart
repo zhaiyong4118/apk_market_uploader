@@ -35,7 +35,7 @@ void main() {
 
     expect(find.text('待完善'), findsOneWidget);
     expect(find.textContaining('缺少凭证：Client Secret'), findsOneWidget);
-    expect(find.text('修改配置'), findsOneWidget);
+    expect(find.text('配置'), findsOneWidget);
   });
 
   testWidgets('完全未填写凭证的市场展示未配置状态', (tester) async {
@@ -61,7 +61,7 @@ void main() {
 
     expect(find.text('未配置'), findsOneWidget);
     expect(find.text('尚未配置该市场凭证'), findsOneWidget);
-    expect(find.text('修改配置'), findsOneWidget);
+    expect(find.text('配置'), findsOneWidget);
   });
 
   testWidgets('更新说明与审核意见最多两行,点击弹窗可查看与复制', (tester) async {
@@ -154,7 +154,7 @@ void main() {
     expect(find.text('关闭'), findsOneWidget);
   });
 
-  testWidgets('版本号、时间与状态同行展示在内容第一行', (tester) async {
+  testWidgets('第一行展示版本与状态，第二行展示时间', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
@@ -191,9 +191,9 @@ void main() {
     final versionY = tester.getCenter(find.text('1.2.3')).dy;
     final timeY = tester.getCenter(find.text('2026-12-20 10:00:00')).dy;
     final pillY = tester.getCenter(find.text('已上架')).dy;
-    expect((versionY - timeY).abs(), lessThan(6));
     expect((versionY - pillY).abs(), lessThan(6));
-    expect(find.text('修改配置'), findsOneWidget);
+    expect(timeY, greaterThan(versionY + 10));
+    expect(find.text('配置'), findsOneWidget);
     expect(find.text('后台'), findsOneWidget);
   });
 }

@@ -272,27 +272,34 @@ class _Body extends StatelessWidget {
       children: [
         Row(
           children: [
-            const Text('当前版本',
-                style: TextStyle(fontSize: 11.5, color: AppColors.textTertiary)),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                s.versionName ?? '-',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary,
-                ),
+            Expanded(
+              child: Row(
+                children: [
+                  const Text('当前版本',
+                      style: TextStyle(
+                          fontSize: 11.5, color: AppColors.textTertiary)),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      s.versionName ?? '-',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                  if (s.versionCode != null)
+                    Text(
+                      ' (${s.versionCode})',
+                      style: const TextStyle(
+                          fontSize: 11.5, color: AppColors.textTertiary),
+                    ),
+                ],
               ),
             ),
-            if (s.versionCode != null)
-              Text(
-                ' (${s.versionCode})',
-                style: const TextStyle(
-                    fontSize: 11.5, color: AppColors.textTertiary),
-              ),
             const SizedBox(width: 8),
             _pill,
           ],

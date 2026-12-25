@@ -7,6 +7,7 @@ import 'package:apk_market_uploader/models/market_credential.dart';
 import 'package:apk_market_uploader/models/market_type.dart';
 import 'package:apk_market_uploader/ui/market_status_card.dart';
 import 'package:apk_market_uploader/ui/theme.dart';
+import 'package:apk_market_uploader/ui/widgets.dart';
 
 void main() {
   testWidgets('启用但缺 clientSecret 时卡片精确提示缺哪一项', (tester) async {
@@ -193,6 +194,9 @@ void main() {
     final pillY = tester.getCenter(find.text('已上架')).dy;
     expect((versionY - pillY).abs(), lessThan(6));
     expect(timeY, greaterThan(versionY + 10));
+    // 状态 pill 贴内容区右边缘(卡片宽 380 - 左右 padding 14)。
+    final pillRight = tester.getTopRight(find.byType(StatusPill)).dx;
+    expect(pillRight, closeTo(380 - 14, 1));
     expect(find.text('配置'), findsOneWidget);
     expect(find.text('后台'), findsOneWidget);
   });

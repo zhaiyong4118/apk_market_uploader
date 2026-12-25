@@ -38,7 +38,7 @@ class OppoClient extends MarketClient {
     if (token == null || token.isEmpty) {
       final msg = data?['message']?.toString() ?? '${resp.data}';
       final hint = msg.contains('Client Id') || msg.contains('19个字符')
-          ? '（当前填写 ${_clientId.length} 位；Client ID 为19位字符串，在「我的API → 客户端应用 → 选择应用」弹窗左下角「新建应用」创建 API 客户端后分配，不是应用列表里的 AppID/应用密钥）'
+          ? '（当前填写 ${_clientId.length} 位；Client ID 为19位字符串，在「我的API → 客户端应用 → 选择应用」弹窗的「服务端应用」页签新建后分配，不是移动应用那行的 AppID/应用密钥）'
           : '';
       throw Exception('获取 OPPO token 失败: $msg$hint');
     }

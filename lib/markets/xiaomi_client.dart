@@ -11,13 +11,15 @@ import 'signing/xiaomi_signer.dart';
 /// 小米应用商店自动发布接口客户端。
 ///
 /// 域名:https://api.developer.xiaomi.com/devupload。
-/// 特点:`/dev/push` 调用即进入更新流程 → 不支持"只上传不提审";且未开放
-/// 审核状态查询接口 → 不支持状态查询。二者由 [supportsUploadOnly] /
-/// [supportsStatusQuery]=false 表达,上层据此禁用相应操作。
+/// 特点:`/dev/push` 调用即进入更新流程 → 不支持"只上传不提审"。
+/// `/dev/query` 可查应用包信息(仅返回线上最新版本，不返回审核中的版本，
+/// 官方 FAQ 明确未开放审核状态查询)。
 class XiaomiClient extends MarketClient {
   XiaomiClient(super.credential, {required super.packageName, super.dio});
 
   static const _pushUrl = 'https://api.developer.xiaomi.com/devupload/dev/push';
+  static const _queryUrl =
+      'https://api.developer.xiaomi.com/devupload/dev/query';
   static const _signer = XiaomiSigner();
 
   String get _userName => credential.value('userName') ?? '';
@@ -25,7 +27,48 @@ class XiaomiClient extends MarketClient {
   String get _privateKey => credential.value('privateKey') ?? '';
 
   @override
-  Future<ApkStatus> queryStatus() async => ApkStatus.notSupported(type);
+  Future<ApkStatus> queryStatus() async {
+    try {
+      final requestData = jsonEncode({
+        'userName': _userName,
+        'packageName': packageName,
+      });
+      final sig = _signer.buildSig(
+        paramMd5: {'RequestData': XiaomiSigner.md5OfString(requestData)},
+        accessPassword: _privateKey,
+        publicKeyPem: _publicKey,
+      );
+      final resp = await dio.post<Map<String, dynamic>>(
+        _queryUrl,
+        data: FormData.fromMap({'RequestData': requestData, 'SIG': sig}),
+      );
+      final body = resp.data;
+      final result = body?['result'];
+      if (result != 0) {
+        final msg = body?['message']?.toString() ?? '';
+        return ApkStatus.failed(
+          type,
+          msg.isEmpty ? '小米查询失败: $body' : '小米查询失败($result): $msg',
+        );
+      }
+      final info = body?['packageInfo'];
+      final map = info is Map ? info : const {};
+      final rawCode = map['versionCode'];
+      final versionCode = rawCode is num
+          ? rawCode.toInt()
+          : int.tryParse('${rawCode ?? ''}');
+      final exists = info is Map && map.isNotEmpty;
+      return ApkStatus(
+        market: type,
+        ok: true,
+        versionName: map['versionName']?.toString(),
+        versionCode: versionCode,
+        status: exists ? ReviewStatus.published : ReviewStatus.notFound,
+      );
+    } catch (e) {
+      return ApkStatus.failed(type, '$e'.replaceFirst('Exception: ', ''));
+    }
+  }
 
   @override
   Future<UploadResult> uploadApk(ApkInfo apk, {String? updateDesc}) async {

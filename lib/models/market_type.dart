@@ -112,7 +112,7 @@ final Map<MarketType, MarketInfo> kMarkets = {
   MarketType.xiaomi: MarketInfo(
     type: MarketType.xiaomi,
     displayName: '小米应用商店',
-    supportsStatusQuery: false,
+    supportsStatusQuery: true,
     supportsUploadOnly: false,
     fields: [
       CredentialFieldSpec(
@@ -142,7 +142,7 @@ final Map<MarketType, MarketInfo> kMarkets = {
       '「自动发布接口」在管理中心左侧「应用服务」菜单下，不在应用管理或推送页。',
       '公钥要填下载的 .cer 文件全文（包含 BEGIN/END 行），不是 AppKey。',
       '重置私钥后旧私钥立即失效，且作用于名下所有应用。',
-      '小米仅支持上传并提交审核，不支持状态查询与仅上传。',
+      '小米上传即提交审核，不支持仅上传；状态查询只能拿到线上最新版本，官方未开放审核中版本/审核状态接口。',
     ],
   ),
   MarketType.oppo: MarketInfo(

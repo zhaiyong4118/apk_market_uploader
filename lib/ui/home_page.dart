@@ -5,7 +5,7 @@ import '../models/app_profile.dart';
 import '../models/market_type.dart';
 import '../providers/app_controller.dart';
 import 'market_status_card.dart';
-import 'profile_editor.dart';
+import 'profile_add_dialog.dart';
 import 'theme.dart';
 import 'upload_panel.dart';
 import 'widgets.dart';
@@ -25,13 +25,12 @@ class HomePage extends ConsumerWidget {
   }
 }
 
-class _MainPane extends ConsumerWidget {
+class _MainPane extends StatelessWidget {
   const _MainPane({required this.profile});
   final AppProfile profile;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(appControllerProvider);
+  Widget build(BuildContext context) {
     final configured = profile.configuredMarkets.length;
     final incomplete = kAllMarkets
         .where((m) => profile.credential(m).isIncomplete)
@@ -43,7 +42,6 @@ class _MainPane extends ConsumerWidget {
           profile: profile,
           configured: configured,
           incomplete: incomplete,
-          refreshing: state.refreshingStatus,
         ),
         Expanded(
           child: LayoutBuilder(
@@ -68,19 +66,47 @@ class _MainPane extends ConsumerWidget {
   }
 }
 
-/// 左侧:市场状态纵向列表。
-class _StatusPane extends StatelessWidget {
+/// 左侧:市场状态纵向列表(顶部带刷新按钮)。
+class _StatusPane extends ConsumerWidget {
   const _StatusPane({required this.profile});
   final AppProfile profile;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final refreshing = ref.watch(appControllerProvider).refreshingStatus;
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 22, 20, 32),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SectionHeading(title: '市场状态', subtitle: '各市场审核进度'),
+          Row(
+            children: [
+              const Expanded(
+                child: SectionHeading(title: '市场状态', subtitle: '点击市场配置凭证'),
+              ),
+              OutlinedButton.icon(
+                onPressed: refreshing
+                    ? null
+                    : () => ref
+                        .read(appControllerProvider.notifier)
+                        .refreshStatuses(),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 32),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  textStyle:
+                      const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                ),
+                icon: refreshing
+                    ? const SizedBox(
+                        width: 12,
+                        height: 12,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.refresh, size: 14),
+                label: Text(refreshing ? '刷新中…' : '刷新'),
+              ),
+            ],
+          ),
           const SizedBox(height: 12),
           _StatusList(profile: profile),
         ],
@@ -112,21 +138,19 @@ class _PublishPane extends StatelessWidget {
   }
 }
 
-class _Header extends ConsumerWidget {
+class _Header extends StatelessWidget {
   const _Header({
     required this.profile,
     required this.configured,
     required this.incomplete,
-    required this.refreshing,
   });
 
   final AppProfile profile;
   final int configured;
   final int incomplete;
-  final bool refreshing;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
       decoration: const BoxDecoration(
@@ -143,31 +167,6 @@ class _Header extends ConsumerWidget {
               configured: configured,
               incomplete: incomplete,
             ),
-          ),
-          const SizedBox(width: 16),
-          OutlinedButton.icon(
-            onPressed: refreshing
-                ? null
-                : () =>
-                    ref.read(appControllerProvider.notifier).refreshStatuses(),
-            icon: refreshing
-                ? const SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.refresh, size: 16),
-            label: Text(refreshing ? '刷新中…' : '刷新状态'),
-          ),
-          const SizedBox(width: 8),
-          FilledButton.icon(
-            onPressed: () => showProfileEditor(
-              context,
-              ref,
-              existingPackageName: profile.packageName,
-            ),
-            icon: const Icon(Icons.tune, size: 16),
-            label: const Text('编辑配置'),
           ),
         ],
       ),
@@ -230,7 +229,7 @@ class _ProfileSwitcher extends ConsumerWidget {
         offset: const Offset(0, 10),
         onSelected: (v) async {
           if (v == '__new__') {
-            await showProfileEditor(context, ref);
+            await showAddProfileDialog(context, ref);
           } else if (v != profile.packageName) {
             ref.read(appControllerProvider.notifier).selectProfile(v);
           }
@@ -242,9 +241,33 @@ class _ProfileSwitcher extends ConsumerWidget {
               PopupMenuItem<String>(
                 value: p.packageName,
                 height: 50,
-                child: _SwitcherEntry(
-                  profile: p,
-                  current: p.packageName == profile.packageName,
+                padding: const EdgeInsets.only(left: 12, right: 4),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _SwitcherEntry(
+                      profile: p,
+                      current: p.packageName == profile.packageName,
+                    ),
+                    const SizedBox(width: 4),
+                    IconButton(
+                      tooltip: '删除配置',
+                      icon: const Icon(
+                        Icons.delete_outline,
+                        size: 16,
+                        color: AppColors.textTertiary,
+                      ),
+                      onPressed: () async {
+                        Navigator.of(context).pop();
+                        final ok =
+                            await confirmDeleteProfile(context, p.packageName);
+                        if (!ok || !context.mounted) return;
+                        await ref
+                            .read(appControllerProvider.notifier)
+                            .deleteProfile(p.packageName);
+                      },
+                    ),
+                  ],
                 ),
               ),
             if (profiles.isNotEmpty) const PopupMenuDivider(height: 8),
@@ -326,7 +349,7 @@ class _SwitcherEntry extends StatelessWidget {
   Widget build(BuildContext context) {
     final hasName = profile.displayName.isNotEmpty;
     return SizedBox(
-      width: 260,
+      width: 236,
       child: Row(
         children: [
           Container(
@@ -506,7 +529,7 @@ class _EmptyState extends ConsumerWidget {
                 ),
                 const SizedBox(height: 18),
                 FilledButton.icon(
-                  onPressed: () => showProfileEditor(context, ref),
+                  onPressed: () => showAddProfileDialog(context, ref),
                   icon: const Icon(Icons.add, size: 17),
                   label: const Text('新增配置'),
                 ),

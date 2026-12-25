@@ -5,8 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/apk_status.dart';
 import '../models/market_credential.dart';
 import '../models/market_type.dart';
-import '../providers/app_controller.dart';
-import 'profile_editor.dart';
+import 'market_credential_dialog.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -33,82 +32,87 @@ class MarketStatusCard extends ConsumerWidget {
     final incomplete = credential.isIncomplete;
 
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                MarketBadge(market, size: 26),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    market.displayName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
+      child: InkWell(
+        onTap: () => _edit(context, ref),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  MarketBadge(market, size: 26),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      market.displayName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 6),
-                _pill(configured: configured, incomplete: incomplete),
-              ],
-            ),
-            const SizedBox(height: 12),
-            _Body(
-              market: market,
-              status: status,
-              configured: configured,
-              incomplete: incomplete,
-              missingLabels: credential.missingRequiredLabels,
-              notSupported: _notSupported,
-            ),
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                if (incomplete)
+                  const SizedBox(width: 6),
+                  _pill(configured: configured, incomplete: incomplete),
+                ],
+              ),
+              const SizedBox(height: 12),
+              _Body(
+                market: market,
+                status: status,
+                configured: configured,
+                incomplete: incomplete,
+                missingLabels: credential.missingRequiredLabels,
+                notSupported: _notSupported,
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  if (incomplete)
+                    _FooterAction(
+                      icon: Icons.edit_outlined,
+                      label: '去补全',
+                      color: AppColors.warning,
+                      onTap: () => _edit(context, ref),
+                    )
+                  else if (!configured)
+                    _FooterAction(
+                      icon: Icons.add,
+                      label: '去配置',
+                      color: AppColors.textSecondary,
+                      onTap: () => _edit(context, ref),
+                    )
+                  else
+                    _FooterAction(
+                      icon: Icons.tune,
+                      label: '修改配置',
+                      onTap: () => _edit(context, ref),
+                    ),
+                  const Spacer(),
                   _FooterAction(
-                    icon: Icons.edit_outlined,
-                    label: '去补全',
-                    color: AppColors.warning,
-                    onTap: () => _edit(context, ref),
-                  )
-                else if (!configured)
-                  _FooterAction(
-                    icon: Icons.add,
-                    label: '去配置',
-                    color: AppColors.textSecondary,
-                    onTap: () => _edit(context, ref),
-                  )
-                else
-                  _FooterAction(
-                    icon: Icons.refresh,
-                    label: '刷新',
-                    onTap: () =>
-                        ref.read(appControllerProvider.notifier).refreshStatuses(),
+                    icon: Icons.open_in_new,
+                    label: '后台',
+                    onTap: _openConsole,
                   ),
-                const Spacer(),
-                _FooterAction(
-                  icon: Icons.open_in_new,
-                  label: '后台',
-                  onTap: _openConsole,
-                ),
-              ],
-            ),
-          ],
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Future<void> _edit(BuildContext context, WidgetRef ref) => showProfileEditor(
+  Future<void> _edit(BuildContext context, WidgetRef ref) =>
+      showMarketCredentialDialog(
         context,
         ref,
-        existingPackageName: packageName,
+        packageName: packageName,
+        market: market,
+        initial: credential.fields,
       );
 
   Future<void> _openConsole() async {

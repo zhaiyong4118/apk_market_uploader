@@ -11,7 +11,7 @@ import '../models/market_credential.dart';
 import '../models/market_type.dart';
 import '../models/upload_task.dart';
 import '../providers/app_controller.dart';
-import 'profile_editor.dart';
+import 'market_credential_dialog.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -164,12 +164,14 @@ class _UploadPanelState extends ConsumerState<UploadPanel> {
               selected: state.selectedMarkets,
               uploadOnly: state.uploadOnly,
               onToggle: controller.toggleMarket,
-              onConfigure: () {
+              onConfigure: (m) {
                 if (profile == null) return;
-                showProfileEditor(
+                showMarketCredentialDialog(
                   context,
                   ref,
-                  existingPackageName: profile.packageName,
+                  packageName: profile.packageName,
+                  market: m,
+                  initial: profile.credential(m).fields,
                 );
               },
             ),
@@ -566,7 +568,7 @@ class _MarketPicker extends StatelessWidget {
   final Set<MarketType> selected;
   final bool uploadOnly;
   final void Function(MarketType, bool) onToggle;
-  final VoidCallback onConfigure;
+  final void Function(MarketType) onConfigure;
 
   @override
   Widget build(BuildContext context) {
@@ -587,7 +589,7 @@ class _MarketPicker extends StatelessWidget {
                 selected: selected.contains(m),
                 uploadOnly: uploadOnly,
                 onToggle: (v) => onToggle(m, v),
-                onConfigure: onConfigure,
+                onConfigure: () => onConfigure(m),
               ),
             ),
         ],

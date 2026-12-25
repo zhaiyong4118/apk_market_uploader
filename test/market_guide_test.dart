@@ -6,41 +6,54 @@ import 'package:apk_market_uploader/models/market_type.dart';
 import 'package:apk_market_uploader/ui/market_credential_dialog.dart';
 import 'package:apk_market_uploader/ui/theme.dart';
 
-void main() {
-  testWidgets('市场配置弹窗中点击问号图标弹出配置指引', (tester) async {
-    await tester.pumpWidget(
-      ProviderScope(
-        child: MaterialApp(
-          theme: buildAppTheme(),
-          home: Scaffold(
-            body: Consumer(
-              builder: (context, ref, _) => Center(
-                child: TextButton(
-                  onPressed: () => showMarketCredentialDialog(
-                    context,
-                    ref,
-                    packageName: 'com.example.app',
-                    market: MarketType.huawei,
-                  ),
-                  child: const Text('打开配置'),
-                ),
+Widget _host(MarketType market) {
+  return ProviderScope(
+    child: MaterialApp(
+      theme: buildAppTheme(),
+      home: Scaffold(
+        body: Consumer(
+          builder: (context, ref, _) => Center(
+            child: TextButton(
+              onPressed: () => showMarketCredentialDialog(
+                context,
+                ref,
+                packageName: 'com.example.app',
+                market: market,
               ),
+              child: const Text('打开配置'),
             ),
           ),
         ),
       ),
-    );
+    ),
+  );
+}
+
+void main() {
+  testWidgets('配置弹窗内直接展示步骤与避坑提示,不再有问号入口', (tester) async {
+    await tester.pumpWidget(_host(MarketType.huawei));
 
     await tester.tap(find.text('打开配置'));
     await tester.pumpAndSettle();
 
     expect(find.text('华为应用市场 配置'), findsOneWidget);
-    expect(find.byTooltip('配置指引'), findsOneWidget);
-    await tester.tap(find.byTooltip('配置指引'));
+    expect(find.byTooltip('配置指引'), findsNothing);
+    expect(find.byIcon(Icons.help_outline), findsNothing);
+
+    expect(find.text('配置指引'), findsOneWidget);
+    expect(find.textContaining('开发者级凭证'), findsOneWidget);
+    expect(find.text('避坑提示'), findsOneWidget);
+    expect(find.textContaining('项目级凭证'), findsOneWidget);
+    expect(find.text('官方文档'), findsOneWidget);
+  });
+
+  testWidgets('OPPO 配置弹窗包含服务端应用与19位 Client ID 提示', (tester) async {
+    await tester.pumpWidget(_host(MarketType.oppo));
+
+    await tester.tap(find.text('打开配置'));
     await tester.pumpAndSettle();
 
-    expect(find.text('华为应用市场 配置指引'), findsOneWidget);
-    expect(find.textContaining('开发者级凭证'), findsOneWidget);
-    expect(find.text('打开官方文档'), findsOneWidget);
+    expect(find.textContaining('服务端应用'), findsWidgets);
+    expect(find.textContaining('Client Id应该包含19个字符'), findsOneWidget);
   });
 }

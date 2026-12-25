@@ -6,21 +6,23 @@ import 'theme.dart';
 
 /// 市场品牌色。
 Color marketColor(MarketType m) => switch (m) {
-      MarketType.huawei => const Color(0xFFD7282F),
-      MarketType.xiaomi => const Color(0xFFFF6900),
-      MarketType.oppo => const Color(0xFF009B4D),
-      MarketType.vivo => const Color(0xFF415FFF),
-      MarketType.honor => const Color(0xFF0F62FE),
-    };
+  MarketType.huawei => const Color(0xFFD7282F),
+  MarketType.xiaomi => const Color(0xFFFF6900),
+  MarketType.oppo => const Color(0xFF009B4D),
+  MarketType.vivo => const Color(0xFF415FFF),
+  MarketType.honor => const Color(0xFF0F62FE),
+  MarketType.googlePlay => const Color(0xFF01875F),
+};
 
 /// Logo 在徽标内的占比(横向字标适当放大)。
 double _logoScale(MarketType m) => switch (m) {
-      MarketType.huawei => 0.68,
-      MarketType.xiaomi => 0.68,
-      MarketType.oppo => 0.78,
-      MarketType.vivo => 0.78,
-      MarketType.honor => 0.84,
-    };
+  MarketType.huawei => 0.68,
+  MarketType.xiaomi => 0.68,
+  MarketType.oppo => 0.78,
+  MarketType.vivo => 0.78,
+  MarketType.honor => 0.84,
+  MarketType.googlePlay => 0.68,
+};
 
 /// 圆角方形市场徽标(品牌色底 + 官方品牌 Logo)。
 class MarketBadge extends StatelessWidget {
@@ -40,12 +42,14 @@ class MarketBadge extends StatelessWidget {
         color: marketColor(market),
         borderRadius: BorderRadius.circular(size * 0.3),
       ),
-      child: SvgPicture.asset(
-        'assets/markets/${market.storageKey}.svg',
-        width: logoSize,
-        height: logoSize,
-        fit: BoxFit.contain,
-      ),
+      child: market == MarketType.googlePlay
+          ? Icon(Icons.play_arrow_rounded, size: logoSize, color: Colors.white)
+          : SvgPicture.asset(
+              'assets/markets/${market.storageKey}.svg',
+              width: logoSize,
+              height: logoSize,
+              fit: BoxFit.contain,
+            ),
     );
   }
 }

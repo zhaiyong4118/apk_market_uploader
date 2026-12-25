@@ -606,7 +606,7 @@ class _MarketPicker extends StatelessWidget {
       spacing: 8,
       runSpacing: 8,
       children: [
-        for (final m in kAllMarkets)
+        for (final m in kApkMarkets)
           _MarketTile(
             market: m,
             credential: profile?.credential(m),

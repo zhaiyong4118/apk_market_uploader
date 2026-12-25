@@ -13,14 +13,14 @@ enum ReviewStatus {
 
 extension ReviewStatusX on ReviewStatus {
   String get label => switch (this) {
-        ReviewStatus.unknown => '未知',
-        ReviewStatus.notFound => '未上架/未创建',
-        ReviewStatus.reviewing => '审核中',
-        ReviewStatus.approved => '审核通过',
-        ReviewStatus.rejected => '审核驳回',
-        ReviewStatus.published => '已上架',
-        ReviewStatus.draft => '草稿',
-      };
+    ReviewStatus.unknown => '未知',
+    ReviewStatus.notFound => '未上架/未创建',
+    ReviewStatus.reviewing => '审核中',
+    ReviewStatus.approved => '审核通过',
+    ReviewStatus.rejected => '审核驳回',
+    ReviewStatus.published => '已上架',
+    ReviewStatus.draft => '草稿',
+  };
 }
 
 /// 分市场读取到的最新状态(b)。
@@ -31,6 +31,7 @@ class ApkStatus {
     this.versionName,
     this.versionCode,
     this.status,
+    this.rawStatus,
     this.updatedAt,
     this.auditOpinion,
     this.updateDesc,
@@ -45,6 +46,9 @@ class ApkStatus {
   final int? versionCode;
   final ReviewStatus? status;
 
+  /// 发布轨道状态；不代表审核通过或已上架。
+  final String? rawStatus;
+
   /// 上架/更新日期(原始字符串或时间)。
   final String? updatedAt;
 
@@ -58,11 +62,10 @@ class ApkStatus {
   final String? error;
 
   factory ApkStatus.notSupported(MarketType market) => ApkStatus(
-        market: market,
-        ok: false,
-        error: '该市场未开放审核状态查询接口,请前往后台查看',
-      );
+    market: market,
+    ok: false,
+    error: '该市场未开放审核状态查询接口,请前往后台查看',
+  );
 
-  factory ApkStatus.failed(MarketType market, String error) =>
-      ApkStatus(market: market, ok: false, error: error);
+  factory ApkStatus.failed(MarketType market, String error) => ApkStatus(market: market, ok: false, error: error);
 }

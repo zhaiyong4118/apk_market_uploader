@@ -19,6 +19,7 @@ class AppState {
     this.refreshingStatus = false,
     this.refreshingMarkets = const {},
     this.uploading = false,
+    this.playUploading = false,
   });
 
   final List<AppProfile> profiles;
@@ -43,6 +44,8 @@ class AppState {
   /// 正在单独刷新的市场。
   final Set<MarketType> refreshingMarkets;
   final bool uploading;
+  final bool playUploading;
+  bool get publishing => uploading || playUploading;
 
   AppProfile? get selectedProfile {
     final pkg = selectedPackageName;
@@ -67,7 +70,7 @@ class AppState {
     if (profile == null) return const {};
     return {
       for (final m in profile.configuredMarkets)
-        if (!uploadOnly || m.info.supportsUploadOnly) m,
+        if (kApkMarkets.contains(m) && (!uploadOnly || m.info.supportsUploadOnly)) m,
     };
   }
 
@@ -91,6 +94,7 @@ class AppState {
     bool? refreshingStatus,
     Set<MarketType>? refreshingMarkets,
     bool? uploading,
+    bool? playUploading,
   }) {
     return AppState(
       profiles: profiles ?? this.profiles,
@@ -105,6 +109,7 @@ class AppState {
       refreshingStatus: refreshingStatus ?? this.refreshingStatus,
       refreshingMarkets: refreshingMarkets ?? this.refreshingMarkets,
       uploading: uploading ?? this.uploading,
+      playUploading: playUploading ?? this.playUploading,
     );
   }
 }

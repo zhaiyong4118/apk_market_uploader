@@ -1,11 +1,13 @@
 import 'dart:io';
 
 import 'package:desktop_drop/desktop_drop.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../markets/signing/xiaomi_signer.dart';
+import '../markets/google_play_publisher.dart';
 import '../models/market_credential.dart';
 import '../models/market_type.dart';
 import '../providers/app_controller.dart';
@@ -43,12 +45,10 @@ class _MarketCredentialDialog extends ConsumerStatefulWidget {
   final Map<String, String> initial;
 
   @override
-  ConsumerState<_MarketCredentialDialog> createState() =>
-      _MarketCredentialDialogState();
+  ConsumerState<_MarketCredentialDialog> createState() => _MarketCredentialDialogState();
 }
 
-class _MarketCredentialDialogState
-    extends ConsumerState<_MarketCredentialDialog> {
+class _MarketCredentialDialogState extends ConsumerState<_MarketCredentialDialog> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   late final Map<String, TextEditingController> _ctrls;
   final Map<String, bool> _obscure = {};
@@ -61,8 +61,7 @@ class _MarketCredentialDialogState
   void initState() {
     super.initState();
     _ctrls = {
-      for (final f in _m.info.fields)
-        f.key: TextEditingController(text: widget.initial[f.key] ?? ''),
+      for (final f in _m.info.fields) f.key: TextEditingController(text: widget.initial[f.key] ?? ''),
     };
   }
 
@@ -77,13 +76,12 @@ class _MarketCredentialDialogState
   bool get _hasValue => _ctrls.values.any((c) => c.text.trim().isNotEmpty);
 
   MarketCredential _credentialOf() => MarketCredential(
-        type: _m,
-        fields: {
-          for (final e in _ctrls.entries)
-            if (e.value.text.trim().isNotEmpty)
-              e.key: _normalizeField(e.key, e.value.text.trim()),
-        },
-      );
+    type: _m,
+    fields: {
+      for (final e in _ctrls.entries)
+        if (e.value.text.trim().isNotEmpty) e.key: _normalizeField(e.key, e.value.text.trim()),
+    },
+  );
 
   /// 支持拖入文件的字段(如小米公钥)保存前统一规范化。
   String _normalizeField(String key, String value) {
@@ -103,24 +101,26 @@ class _MarketCredentialDialogState
   Future<void> _save() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     final cred = _credentialOf();
+    if (_m == MarketType.googlePlay && cred.hasAnyValue) {
+      try {
+        GooglePlayPublisher.validateServiceAccountJson(cred.fields['serviceAccountJson'] ?? '');
+      } catch (e) {
+        _snack(e.toString());
+        return;
+      }
+    }
     if (cred.isIncomplete) {
       _snack('缺少必填凭证：${cred.missingRequiredLabels.join('、')}');
       return;
     }
-    final profile = ref
-        .read(appControllerProvider)
-        .profiles
-        .where((p) => p.packageName == widget.packageName)
-        .firstOrNull;
+    final profile = ref.read(appControllerProvider).profiles.where((p) => p.packageName == widget.packageName).firstOrNull;
     if (profile == null) {
       _snack('应用配置不存在，可能已被删除');
       return;
     }
     setState(() => _saving = true);
     try {
-      await ref
-          .read(appControllerProvider.notifier)
-          .saveProfile(profile.withCredential(_m, cred));
+      await ref.read(appControllerProvider.notifier).saveProfile(profile.withCredential(_m, cred));
       if (mounted) Navigator.pop(context);
     } catch (e) {
       _snack('保存失败: $e');
@@ -150,8 +150,8 @@ class _MarketCredentialDialogState
     final statusPill = configured
         ? const StatusPill(text: '已配置', color: AppColors.success)
         : incomplete
-            ? const StatusPill(text: '待完善', color: AppColors.warning)
-            : const StatusPill(text: '未配置', color: AppColors.textTertiary);
+        ? const StatusPill(text: '待完善', color: AppColors.warning)
+        : const StatusPill(text: '未配置', color: AppColors.textTertiary);
     final caps = <String>[
       if (info.supportsStatusQuery) '支持状态查询',
       if (info.supportsUploadOnly) '支持仅上传',
@@ -188,8 +188,7 @@ class _MarketCredentialDialogState
                           const SizedBox(height: 2),
                           Text(
                             capText,
-                            style: const TextStyle(
-                                fontSize: 11.5, color: AppColors.textTertiary),
+                            style: const TextStyle(fontSize: 11.5, color: AppColors.textTertiary),
                           ),
                         ],
                       ),
@@ -213,13 +212,11 @@ class _MarketCredentialDialogState
                     children: [
                       Container(
                         width: double.infinity,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 10),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                         decoration: BoxDecoration(
                           color: brand.withValues(alpha: 0.05),
                           borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                              color: brand.withValues(alpha: 0.25)),
+                          border: Border.all(color: brand.withValues(alpha: 0.25)),
                         ),
                         child: const Text(
                           '敏感字段保存在本机沙盒文件；包名配置下仅生效于该市场，留空保存即清除该市场凭证。',
@@ -231,6 +228,12 @@ class _MarketCredentialDialogState
                         ),
                       ),
                       const SizedBox(height: 14),
+                      if (_m == MarketType.googlePlay)
+                        TextButton.icon(
+                          onPressed: _saving ? null : _pickServiceAccount,
+                          icon: const Icon(Icons.file_open_outlined, size: 16),
+                          label: const Text('导入服务账号 JSON'),
+                        ),
                       for (final f in info.fields) _fieldInput(f),
                       _guideSection(info),
                     ],
@@ -244,8 +247,7 @@ class _MarketCredentialDialogState
                   children: [
                     const Spacer(),
                     TextButton(
-                      onPressed:
-                          _saving ? null : () => Navigator.pop(context),
+                      onPressed: _saving ? null : () => Navigator.pop(context),
                       child: const Text('取消'),
                     ),
                     const SizedBox(width: 8),
@@ -297,8 +299,7 @@ class _MarketCredentialDialogState
           ],
         ),
         const SizedBox(height: 4),
-        for (var i = 0; i < info.guideSteps.length; i++)
-          _stepRow(i + 1, info.guideSteps[i]),
+        for (var i = 0; i < info.guideSteps.length; i++) _stepRow(i + 1, info.guideSteps[i]),
         if (info.guidePitfalls.isNotEmpty) ...[
           const SizedBox(height: 4),
           Container(
@@ -314,8 +315,7 @@ class _MarketCredentialDialogState
               children: [
                 const Row(
                   children: [
-                    Icon(Icons.warning_amber_rounded,
-                        size: 14, color: AppColors.warning),
+                    Icon(Icons.warning_amber_rounded, size: 14, color: AppColors.warning),
                     SizedBox(width: 5),
                     Text(
                       '避坑提示',
@@ -336,11 +336,7 @@ class _MarketCredentialDialogState
                       children: [
                         const Padding(
                           padding: EdgeInsets.only(top: 1),
-                          child: Text('•',
-                              style: TextStyle(
-                                  fontSize: 12,
-                                  height: 1.5,
-                                  color: AppColors.warning)),
+                          child: Text('•', style: TextStyle(fontSize: 12, height: 1.5, color: AppColors.warning)),
                         ),
                         const SizedBox(width: 6),
                         Expanded(
@@ -405,6 +401,27 @@ class _MarketCredentialDialogState
     );
   }
 
+  Future<void> _pickServiceAccount() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['json'],
+      dialogTitle: '选择 Google 服务账号 JSON',
+    );
+    final path = result?.files.firstOrNull?.path;
+    if (path == null) return;
+    try {
+      if (await File(path).length() > 1024 * 1024) {
+        throw const GooglePlayPublisherException('服务账号 JSON 文件过大');
+      }
+      final json = await File(path).readAsString();
+      GooglePlayPublisher.validateServiceAccountJson(json);
+      if (!mounted) return;
+      setState(() => _ctrls['serviceAccountJson']!.text = json);
+    } catch (_) {
+      _snack('无法导入，请选择有效的 Google 服务账号 JSON 密钥文件');
+    }
+  }
+
   Future<void> _openUrl(String url) async {
     final uri = Uri.tryParse(url);
     if (uri == null) return;
@@ -423,9 +440,7 @@ class _MarketCredentialDialogState
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(9),
                 border: Border.all(
-                  color: _dropHover.contains(f.key)
-                      ? AppColors.primary
-                      : Colors.transparent,
+                  color: _dropHover.contains(f.key) ? AppColors.primary : Colors.transparent,
                   width: 1.4,
                 ),
               ),
@@ -475,8 +490,7 @@ class _MarketCredentialDialogState
         if (!_hasValue) return null;
         final s = v?.trim() ?? '';
         if (s.isEmpty) return '请填写 ${f.label}';
-        if (f.email &&
-            !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(s)) {
+        if (f.email && !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(s)) {
           return '请填写邮箱，如 dev@example.com';
         }
         if (f.fileDrop) {
@@ -495,9 +509,7 @@ class _MarketCredentialDialogState
             ? IconButton(
                 tooltip: hiding ? '显示' : '隐藏',
                 icon: Icon(
-                  hiding
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined,
+                  hiding ? Icons.visibility_off_outlined : Icons.visibility_outlined,
                   size: 17,
                 ),
                 onPressed: () => setState(() => _obscure[f.key] = !hiding),

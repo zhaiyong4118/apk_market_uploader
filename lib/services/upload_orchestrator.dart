@@ -22,6 +22,12 @@ class UploadOrchestrator {
     String? updateDesc,
     required void Function(UploadTask task) onTask,
   }) async {
+    if (markets.any((m) => !kApkMarkets.contains(m))) {
+      throw ArgumentError('Google Play 必须使用独立 AAB 发布流程');
+    }
+    if (!apk.filePath.toLowerCase().endsWith('.apk')) {
+      throw ArgumentError('国内市场仅支持 APK 文件');
+    }
     // 计算摘要(若上层未预置),供各市场复用,避免重复读大包。
     final prepared = await _ensureHashes(apk);
     AppLogger.instance.log(
@@ -34,8 +40,7 @@ class UploadOrchestrator {
     for (final m in markets) {
       final cred = profile.credential(m);
       if (!cred.isConfigured) continue;
-      final client =
-          createMarketClient(cred, packageName: profile.packageName);
+      final client = createMarketClient(cred, packageName: profile.packageName);
       futures.add(_runOne(client, m, prepared, mode, updateDesc, onTask));
     }
     await Future.wait(futures);
@@ -53,30 +58,27 @@ class UploadOrchestrator {
       AppLogger.instance.log(
         'upload',
         '${market.displayName} ${state.name}'
-        '${message == null ? '' : ': $message'}',
+            '${message == null ? '' : ': $message'}',
       );
       onTask(UploadTask(market: market, state: state, message: message));
     }
 
     try {
       emit(UploadState.uploading, message: '上传中…');
-      final upload =
-          await client.uploadApk(apk, updateDesc: updateDesc);
+      final upload = await client.uploadApk(apk, updateDesc: updateDesc);
       if (!upload.ok) {
         emit(UploadState.failed, message: upload.error ?? '上传失败');
         return;
       }
 
-      final shouldSubmit = mode == UploadMode.uploadAndSubmit ||
-          !client.supportsUploadOnly; // 小米上传即提交
+      final shouldSubmit = mode == UploadMode.uploadAndSubmit || !client.supportsUploadOnly; // 小米上传即提交
       if (!shouldSubmit) {
         emit(UploadState.success, message: '已上传(未提交审核)');
         return;
       }
 
       emit(UploadState.submitting, message: '提交审核中…');
-      final submit =
-          await client.submitReview(updateDesc: updateDesc, upload: upload);
+      final submit = await client.submitReview(updateDesc: updateDesc, upload: upload);
       if (submit.ok) {
         emit(UploadState.success, message: '已提交审核');
       } else {

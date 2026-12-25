@@ -1,5 +1,5 @@
 /// 支持的安卓应用市场。
-enum MarketType { huawei, xiaomi, oppo, vivo, honor }
+enum MarketType { huawei, xiaomi, oppo, vivo, honor, googlePlay }
 
 /// 单个凭证字段的定义。
 class CredentialFieldSpec {
@@ -88,14 +88,40 @@ class MarketInfo {
     return true;
   }
 
-  List<String> get secretKeys =>
-      fields.where((f) => f.secret).map((f) => f.key).toList(growable: false);
+  List<String> get secretKeys => fields.where((f) => f.secret).map((f) => f.key).toList(growable: false);
 
-  List<String> get plainKeys =>
-      fields.where((f) => !f.secret).map((f) => f.key).toList(growable: false);
+  List<String> get plainKeys => fields.where((f) => !f.secret).map((f) => f.key).toList(growable: false);
 }
 
 final Map<MarketType, MarketInfo> kMarkets = {
+  MarketType.googlePlay: MarketInfo(
+    type: MarketType.googlePlay,
+    displayName: 'Google Play',
+    shortName: 'Google Play',
+    supportsStatusQuery: true,
+    supportsUploadOnly: true,
+    fields: const [
+      CredentialFieldSpec(
+        key: 'serviceAccountJson',
+        label: '服务账号 JSON',
+        secret: true,
+        multiline: true,
+        hint: '选择 JSON 文件或粘贴完整服务账号密钥',
+      ),
+    ],
+    consoleUrlBuilder: (_) => 'https://play.google.com/console/',
+    guideUrl: 'https://developers.google.com/android-publisher/getting_started',
+    guideSteps: const [
+      '在 Google Cloud 项目启用 Google Play Android Developer API，创建服务账号并下载 JSON 密钥。',
+      '在 Play Console「用户和权限」邀请服务账号邮箱，授权查看应用及向相应测试/正式轨道发布。',
+      '先在 Play Console 创建应用、完成必要资料与首次发布准备，再导入完整 JSON 密钥。',
+    ],
+    guidePitfalls: const [
+      '本工具的 Google Play 发布栏仅接收 AAB，与国内市场 APK 发布相互独立。',
+      '轨道状态不等于审核结果，审核、托管发布和实际可用情况以 Play Console 为准。',
+      '密钥当前未加密存储，导出的应用配置包含密钥，请妥善保管。不要导入不可信的 JSON。',
+    ],
+  ),
   MarketType.huawei: MarketInfo(
     type: MarketType.huawei,
     displayName: '华为应用市场',
@@ -104,13 +130,11 @@ final Map<MarketType, MarketInfo> kMarkets = {
     supportsUploadOnly: true,
     fields: [
       CredentialFieldSpec(key: 'clientId', label: 'Client ID', required: true),
-      CredentialFieldSpec(
-          key: 'clientSecret', label: 'Client Secret', secret: true),
+      CredentialFieldSpec(key: 'clientSecret', label: 'Client Secret', secret: true),
       CredentialFieldSpec(key: 'appId', label: 'App ID', required: true),
     ],
     consoleUrlBuilder: (pkg) => 'https://developer.huawei.com/consumer/cn/service/josp/agc/index.html',
-    guideUrl:
-        'https://developer.huawei.com/consumer/cn/doc/appgallery-connect-guides/agcapi-getstarted-0000001111845114',
+    guideUrl: 'https://developer.huawei.com/consumer/cn/doc/appgallery-connect-guides/agcapi-getstarted-0000001111845114',
     guideSteps: [
       '登录 HarmonyOS 开发者中心 → 开发者管理 →「ID、证书和Profile → 凭证 → 开发者级凭证 → API客户端凭证 → 创建」。',
       '项目保持 N/A（团队级），角色选「管理员」或「APP管理员」；创建后列表中的「客户端ID/凭证ID」即 Client ID，「密钥」即 Client Secret。',
@@ -129,29 +153,12 @@ final Map<MarketType, MarketInfo> kMarkets = {
     supportsStatusQuery: true,
     supportsUploadOnly: false,
     fields: [
-      CredentialFieldSpec(
-          key: 'userName',
-          label: '小米账号(邮箱)',
-          required: true,
-          email: true,
-          hint: '登录小米开发者站的邮箱（非手机号）'),
-      CredentialFieldSpec(
-          key: 'publicKey',
-          label: '公钥',
-          secret: true,
-          multiline: true,
-          fileDrop: true,
-          hint: '拖入公钥 .cer 文件自动解析，或粘贴 PEM 公钥内容'),
-      CredentialFieldSpec(
-          key: 'privateKey',
-          label: '私钥 / 访问密码',
-          secret: true,
-          multiline: true,
-          hint: '重置私钥后填最新私钥整串；未重置过才填登录密码'),
+      CredentialFieldSpec(key: 'userName', label: '小米账号(邮箱)', required: true, email: true, hint: '登录小米开发者站的邮箱（非手机号）'),
+      CredentialFieldSpec(key: 'publicKey', label: '公钥', secret: true, multiline: true, fileDrop: true, hint: '拖入公钥 .cer 文件自动解析，或粘贴 PEM 公钥内容'),
+      CredentialFieldSpec(key: 'privateKey', label: '私钥 / 访问密码', secret: true, multiline: true, hint: '重置私钥后填最新私钥整串；未重置过才填登录密码'),
     ],
     consoleUrlBuilder: (pkg) => 'https://dev.mi.com/',
-    guideUrl:
-        'https://dev.mi.com/xiaomihyperos/documentation/detail?pId=1134',
+    guideUrl: 'https://dev.mi.com/xiaomihyperos/documentation/detail?pId=1134',
     guideSteps: [
       '登录小米开放平台（dev.mi.com）→ 右上角「管理中心」→ 左侧菜单「应用服务 → 自动发布接口」。',
       '获取公钥：在页面「版本状态 → 获取公钥」点击「下载公钥文件」，将 .cer 文件直接拖入配置弹窗的「公钥」输入框即可自动解析；也可用文本编辑器打开复制内容粘贴。',
@@ -179,8 +186,7 @@ final Map<MarketType, MarketInfo> kMarkets = {
         required: true,
         hint: '19位字符串（服务端应用分配，不是移动应用那行的8位id）',
       ),
-      CredentialFieldSpec(
-          key: 'clientSecret', label: 'Client Secret', secret: true),
+      CredentialFieldSpec(key: 'clientSecret', label: 'Client Secret', secret: true),
     ],
     consoleUrlBuilder: (pkg) => 'https://open.oppomobile.com/',
     guideUrl: 'https://open.oppomobile.com/new/developmentDoc/info?id=10998',
@@ -203,8 +209,7 @@ final Map<MarketType, MarketInfo> kMarkets = {
     supportsUploadOnly: true,
     fields: [
       CredentialFieldSpec(key: 'accessKey', label: 'Access Key', required: true),
-      CredentialFieldSpec(
-          key: 'accessSecret', label: 'Access Secret', secret: true),
+      CredentialFieldSpec(key: 'accessSecret', label: 'Access Secret', secret: true),
     ],
     consoleUrlBuilder: (pkg) => 'https://dev.vivo.com.cn/',
     guideUrl: 'https://dev.vivo.com.cn/documentCenter/doc/326',
@@ -227,8 +232,7 @@ final Map<MarketType, MarketInfo> kMarkets = {
     supportsUploadOnly: true,
     fields: [
       CredentialFieldSpec(key: 'clientId', label: 'Client ID', required: true),
-      CredentialFieldSpec(
-          key: 'clientSecret', label: 'Client Secret', secret: true),
+      CredentialFieldSpec(key: 'clientSecret', label: 'Client Secret', secret: true),
     ],
     consoleUrlBuilder: (pkg) => 'https://developer.honor.com/cn/',
     guideUrl: 'https://developer.honor.com/cn/doc/guides/101359',
@@ -254,10 +258,12 @@ extension MarketTypeX on MarketType {
 }
 
 /// 所有市场的固定展示顺序。
-const List<MarketType> kAllMarkets = [
+const List<MarketType> kApkMarkets = [
   MarketType.huawei,
   MarketType.xiaomi,
   MarketType.oppo,
   MarketType.vivo,
   MarketType.honor,
 ];
+
+const List<MarketType> kAllMarkets = [...kApkMarkets, MarketType.googlePlay];

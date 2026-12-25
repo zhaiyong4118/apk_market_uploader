@@ -12,6 +12,7 @@ import '../models/upload_task.dart';
 import '../services/apk_inspector.dart';
 import '../services/upload_orchestrator.dart';
 import '../storage/profile_repository.dart';
+import '../storage/profile_transfer.dart';
 import '../storage/secret_store.dart';
 
 // ---- 基础设施 ----
@@ -119,6 +120,38 @@ class AppController extends StateNotifier<AppState> {
     );
     await prefs.setString(_kLastProfile, profile.packageName);
     refreshStatuses(force: true);
+  }
+
+  /// 导出指定包的配置 JSON(含敏感字段,供跨机器迁移)。
+  String exportProfileJson(String packageName) {
+    final profile =
+        state.profiles.firstWhere((p) => p.packageName == packageName);
+    return ProfileTransfer.encode(profile);
+  }
+
+  /// 导入单个包配置;同名包已存在时覆盖。返回是否覆盖了已有配置。
+  Future<bool> importProfile(AppProfile profile) async {
+    final replaced =
+        state.profiles.any((p) => p.packageName == profile.packageName);
+    await _repo.upsertProfile(profile);
+    final list = [...state.profiles];
+    final idx = list.indexWhere((p) => p.packageName == profile.packageName);
+    if (idx >= 0) {
+      list[idx] = profile;
+    } else {
+      list.add(profile);
+    }
+    state = state.copyWith(
+      profiles: list,
+      selectedPackageName: profile.packageName,
+      statuses: const {},
+      tasks: const {},
+      clearApk: true,
+      selectedMarkets: const {},
+    );
+    await prefs.setString(_kLastProfile, profile.packageName);
+    refreshStatuses(force: true);
+    return replaced;
   }
 
   Future<void> deleteProfile(String packageName) async {

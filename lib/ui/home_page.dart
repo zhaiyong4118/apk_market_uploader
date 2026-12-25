@@ -6,6 +6,7 @@ import '../models/market_type.dart';
 import '../providers/app_controller.dart';
 import 'market_status_card.dart';
 import 'profile_add_dialog.dart';
+import 'profile_transfer_actions.dart';
 import 'theme.dart';
 import 'upload_panel.dart';
 import 'widgets.dart';
@@ -183,6 +184,8 @@ class _Header extends StatelessWidget {
               incomplete: incomplete,
             ),
           ),
+          const SizedBox(width: 12),
+          ProfileTransferActions(profile: profile),
         ],
       ),
     );
@@ -557,10 +560,21 @@ class _EmptyState extends ConsumerWidget {
                       TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
                 ),
                 const SizedBox(height: 18),
-                FilledButton.icon(
-                  onPressed: () => showAddProfileDialog(context, ref),
-                  icon: const Icon(Icons.add, size: 17),
-                  label: const Text('新增配置'),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    FilledButton.icon(
+                      onPressed: () => showAddProfileDialog(context, ref),
+                      icon: const Icon(Icons.add, size: 17),
+                      label: const Text('新增配置'),
+                    ),
+                    const SizedBox(width: 10),
+                    OutlinedButton.icon(
+                      onPressed: () => importProfileFromFile(context, ref),
+                      icon: const Icon(Icons.file_download_outlined, size: 16),
+                      label: const Text('导入配置'),
+                    ),
+                  ],
                 ),
               ],
             ),

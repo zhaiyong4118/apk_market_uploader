@@ -122,6 +122,28 @@ Future<bool> confirmDeleteProfile(BuildContext context, String pkg) async {
   return r ?? false;
 }
 
+/// 导入同名配置时的冲突确认:取消返回 false,覆盖返回 true。
+Future<bool> confirmOverwriteProfile(BuildContext context, String pkg) async {
+  final r = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('配置已存在'),
+      content: Text('包名「$pkg」已存在配置,导入将覆盖其全部市场凭证,是否继续?'),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('覆盖'),
+        ),
+      ],
+    ),
+  );
+  return r ?? false;
+}
+
 /// 区块标题:主标题 + 弱化说明。
 class SectionHeading extends StatelessWidget {
   const SectionHeading({super.key, required this.title, this.subtitle});

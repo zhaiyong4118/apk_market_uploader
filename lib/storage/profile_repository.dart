@@ -83,6 +83,24 @@ class ProfileRepository {
     await file.writeAsString(jsonEncode(data));
   }
 
+  /// 写入单个配置(同名覆盖)。覆盖时清理旧配置中已被移除的市场敏感字段。
+  Future<void> upsertProfile(AppProfile profile) async {
+    final all = await loadAll();
+    final old = all.where((p) => p.packageName == profile.packageName);
+    for (final p in old) {
+      for (final m in p.markets.keys) {
+        if (!profile.markets.containsKey(m)) {
+          await _secrets.deleteMarket(profile.packageName, m);
+        }
+      }
+    }
+    final next = all
+        .where((p) => p.packageName != profile.packageName)
+        .toList()
+      ..add(profile);
+    await saveAll(next);
+  }
+
   Future<void> removeProfile(AppProfile profile) async {
     await _secrets.deleteProfile(profile.packageName);
     final all = await loadAll();

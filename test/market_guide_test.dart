@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:apk_market_uploader/ui/profile_editor.dart';
+import 'package:apk_market_uploader/models/market_type.dart';
+import 'package:apk_market_uploader/ui/market_credential_dialog.dart';
 import 'package:apk_market_uploader/ui/theme.dart';
 
 void main() {
-  testWidgets('编辑配置中点击市场问号图标弹出配置指引', (tester) async {
+  testWidgets('市场配置弹窗中点击问号图标弹出配置指引', (tester) async {
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
@@ -15,7 +16,12 @@ void main() {
             body: Consumer(
               builder: (context, ref, _) => Center(
                 child: TextButton(
-                  onPressed: () => showProfileEditor(context, ref),
+                  onPressed: () => showMarketCredentialDialog(
+                    context,
+                    ref,
+                    packageName: 'com.example.app',
+                    market: MarketType.huawei,
+                  ),
                   child: const Text('打开配置'),
                 ),
               ),
@@ -28,8 +34,9 @@ void main() {
     await tester.tap(find.text('打开配置'));
     await tester.pumpAndSettle();
 
-    expect(find.byTooltip('配置指引'), findsWidgets);
-    await tester.tap(find.byTooltip('配置指引').first);
+    expect(find.text('华为应用市场 配置'), findsOneWidget);
+    expect(find.byTooltip('配置指引'), findsOneWidget);
+    await tester.tap(find.byTooltip('配置指引'));
     await tester.pumpAndSettle();
 
     expect(find.text('华为应用市场 配置指引'), findsOneWidget);

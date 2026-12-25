@@ -38,7 +38,7 @@ class MarketStatusCard extends ConsumerWidget {
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -59,27 +59,7 @@ class MarketStatusCard extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(width: 6),
-                _pill(configured: configured, incomplete: incomplete),
-                const SizedBox(width: 2),
-                _RefreshButton(
-                  refreshing: refreshing,
-                  onPressed: onRefresh,
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            _Body(
-              market: market,
-              status: status,
-              configured: configured,
-              incomplete: incomplete,
-              missingLabels: credential.missingRequiredLabels,
-              notSupported: _notSupported,
-            ),
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                _FooterAction(
+                _TopAction(
                   icon: Icons.tune,
                   label: '修改配置',
                   color: incomplete
@@ -87,13 +67,27 @@ class MarketStatusCard extends ConsumerWidget {
                       : AppColors.textSecondary,
                   onTap: () => _edit(context, ref),
                 ),
-                const Spacer(),
-                _FooterAction(
+                const SizedBox(width: 2),
+                _TopAction(
                   icon: Icons.open_in_new,
                   label: '后台',
                   onTap: _openConsole,
                 ),
+                const SizedBox(width: 2),
+                _RefreshButton(
+                  refreshing: refreshing,
+                  onPressed: onRefresh,
+                ),
               ],
+            ),
+            const SizedBox(height: 10),
+            _Body(
+              market: market,
+              status: status,
+              configured: configured,
+              incomplete: incomplete,
+              missingLabels: credential.missingRequiredLabels,
+              notSupported: _notSupported,
             ),
           ],
         ),
@@ -116,31 +110,6 @@ class MarketStatusCard extends ConsumerWidget {
     if (uri == null) return;
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
-
-  Widget _pill({required bool configured, required bool incomplete}) {
-    if (!configured) {
-      return incomplete
-          ? const StatusPill(text: '待完善', color: AppColors.warning)
-          : const StatusPill(text: '未配置', color: AppColors.textTertiary);
-    }
-    final s = status;
-    if (s == null) {
-      return const StatusPill(text: '待刷新', color: AppColors.textTertiary);
-    }
-    if (!s.ok) {
-      return _notSupported
-          ? const StatusPill(text: '不支持查询', color: AppColors.textTertiary)
-          : const StatusPill(text: '查询失败', color: AppColors.danger);
-    }
-    final st = s.status ?? ReviewStatus.unknown;
-    final color = switch (st) {
-      ReviewStatus.published || ReviewStatus.approved => AppColors.success,
-      ReviewStatus.reviewing => AppColors.warning,
-      ReviewStatus.rejected => AppColors.danger,
-      _ => AppColors.textSecondary,
-    };
-    return StatusPill(text: st.label, color: color);
-  }
 }
 
 class _Body extends StatelessWidget {
@@ -160,15 +129,49 @@ class _Body extends StatelessWidget {
   final List<String> missingLabels;
   final bool notSupported;
 
+  Widget get _pill {
+    if (!configured) {
+      return incomplete
+          ? const StatusPill(text: '待完善', color: AppColors.warning)
+          : const StatusPill(text: '未配置', color: AppColors.textTertiary);
+    }
+    final s = status;
+    if (s == null) {
+      return const StatusPill(text: '待刷新', color: AppColors.textTertiary);
+    }
+    if (!s.ok) {
+      return notSupported
+          ? const StatusPill(text: '不支持查询', color: AppColors.textTertiary)
+          : const StatusPill(text: '查询失败', color: AppColors.danger);
+    }
+    final st = s.status ?? ReviewStatus.unknown;
+    final color = switch (st) {
+      ReviewStatus.published || ReviewStatus.approved => AppColors.success,
+      ReviewStatus.reviewing => AppColors.warning,
+      ReviewStatus.rejected => AppColors.danger,
+      _ => AppColors.textSecondary,
+    };
+    return StatusPill(text: st.label, color: color);
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!configured && !incomplete) {
-      return const _Hint('尚未配置该市场凭证');
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _pill,
+          const SizedBox(height: 8),
+          const _Hint('尚未配置该市场凭证'),
+        ],
+      );
     }
     if (incomplete) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          _pill,
+          const SizedBox(height: 8),
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
@@ -211,44 +214,63 @@ class _Body extends StatelessWidget {
     }
     final s = status;
     if (s == null) {
-      return const _Hint('点击刷新查询最新版本与审核状态');
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _pill,
+          const SizedBox(height: 8),
+          const _Hint('点击刷新查询最新版本与审核状态'),
+        ],
+      );
     }
     if (!s.ok) {
       if (notSupported) {
-        return const _Hint('该市场未开放状态查询，请前往后台查看');
-      }
-      final err = s.error ?? '未知错误';
-      return InkWell(
-        borderRadius: BorderRadius.circular(6),
-        onTap: () => _showError(context, err),
-        child: Column(
+        return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              err,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 12,
-                height: 1.4,
-                color: AppColors.danger,
-              ),
-            ),
-            const SizedBox(height: 3),
-            const Text(
-              '点击查看完整错误',
-              style: TextStyle(fontSize: 11, color: AppColors.primary),
-            ),
+            _pill,
+            const SizedBox(height: 8),
+            const _Hint('该市场未开放状态查询，请前往后台查看'),
           ],
-        ),
+        );
+      }
+      final err = s.error ?? '未知错误';
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _pill,
+          const SizedBox(height: 8),
+          InkWell(
+            borderRadius: BorderRadius.circular(6),
+            onTap: () => _showError(context, err),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  err,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    height: 1.4,
+                    color: AppColors.danger,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                const Text(
+                  '点击查看完整错误',
+                  style: TextStyle(fontSize: 11, color: AppColors.primary),
+                ),
+              ],
+            ),
+          ),
+        ],
       );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
           children: [
             const Text('当前版本',
                 style: TextStyle(fontSize: 11.5, color: AppColors.textTertiary)),
@@ -271,14 +293,12 @@ class _Body extends StatelessWidget {
                 style: const TextStyle(
                     fontSize: 11.5, color: AppColors.textTertiary),
               ),
-          ],
-        ),
-        const SizedBox(height: 5),
-        Row(
-          children: [
-            const Icon(Icons.schedule, size: 12, color: AppColors.textTertiary),
-            const SizedBox(width: 4),
-            Expanded(
+            const SizedBox(width: 8),
+            const Icon(Icons.schedule,
+                size: 12, color: AppColors.textTertiary),
+            const SizedBox(width: 3),
+            Flexible(
+              flex: 2,
               child: Text(
                 s.updatedAt ?? '更新时间未知',
                 maxLines: 1,
@@ -287,6 +307,8 @@ class _Body extends StatelessWidget {
                     fontSize: 11.5, color: AppColors.textSecondary),
               ),
             ),
+            const SizedBox(width: 8),
+            _pill,
           ],
         ),
         if ((s.updateDesc ?? '').trim().isNotEmpty) ...[
@@ -487,8 +509,9 @@ class _Hint extends StatelessWidget {
   }
 }
 
-class _FooterAction extends StatelessWidget {
-  const _FooterAction({
+/// 卡片右上角操作入口(修改配置/后台)。
+class _TopAction extends StatelessWidget {
+  const _TopAction({
     required this.icon,
     required this.label,
     required this.onTap,

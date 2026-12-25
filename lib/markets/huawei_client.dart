@@ -82,6 +82,15 @@ class HuaweiClient extends MarketClient {
     final audit = (body['auditInfo'] as Map?)?.cast<String, dynamic>() ??
         const <String, dynamic>{};
     final info = (body['appInfo'] as Map?)?.cast<String, dynamic>() ?? body;
+    final languages = body['languages'];
+    String? updateDesc;
+    if (languages is List) {
+      final items = languages.whereType<Map>().toList();
+      final lang = items.where((e) => e['lang'] == 'zh-CN').firstOrNull ??
+          items.firstOrNull;
+      final features = lang?['newFeatures']?.toString().trim() ?? '';
+      if (features.isNotEmpty) updateDesc = features;
+    }
     return ApkStatus(
       market: type,
       ok: true,
@@ -91,6 +100,7 @@ class HuaweiClient extends MarketClient {
       status: _mapState(info['releaseState']),
       updatedAt: (info['updateTime'] ?? info['releaseTime'])?.toString(),
       auditOpinion: audit['auditOpinion']?.toString(),
+      updateDesc: updateDesc,
     );
   }
 

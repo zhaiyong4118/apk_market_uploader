@@ -17,6 +17,7 @@ class AppState {
     this.tasks = const {},
     this.loadingProfiles = false,
     this.refreshingStatus = false,
+    this.refreshingMarkets = const {},
     this.uploading = false,
   });
 
@@ -38,6 +39,9 @@ class AppState {
 
   final bool loadingProfiles;
   final bool refreshingStatus;
+
+  /// 正在单独刷新的市场。
+  final Set<MarketType> refreshingMarkets;
   final bool uploading;
 
   AppProfile? get selectedProfile {
@@ -85,6 +89,7 @@ class AppState {
     Map<MarketType, UploadTask>? tasks,
     bool? loadingProfiles,
     bool? refreshingStatus,
+    Set<MarketType>? refreshingMarkets,
     bool? uploading,
   }) {
     return AppState(
@@ -98,6 +103,7 @@ class AppState {
       tasks: tasks ?? this.tasks,
       loadingProfiles: loadingProfiles ?? this.loadingProfiles,
       refreshingStatus: refreshingStatus ?? this.refreshingStatus,
+      refreshingMarkets: refreshingMarkets ?? this.refreshingMarkets,
       uploading: uploading ?? this.uploading,
     );
   }

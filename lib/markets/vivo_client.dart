@@ -104,6 +104,7 @@ class VivoClient extends MarketClient {
       updatedAt:
           (result['updateTime'] ?? result['scheOnlineTime'])?.toString(),
       auditOpinion: result['unPassReason']?.toString(),
+      updateDesc: result['updateDesc']?.toString(),
     );
   }
 

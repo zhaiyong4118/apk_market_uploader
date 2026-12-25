@@ -38,6 +38,9 @@ final appControllerProvider =
 
 const _kLastProfile = 'last_selected_package';
 
+/// 刷新防抖：全局或单市场刷新后 5 秒内不允许再次刷新。
+const refreshCooldown = Duration(seconds: 5);
+
 /// 全局状态控制器。
 class AppController extends StateNotifier<AppState> {
   AppController({
@@ -54,6 +57,21 @@ class AppController extends StateNotifier<AppState> {
   final UploadOrchestrator _orchestrator;
   final SharedPreferences prefs;
 
+  final Map<MarketType, DateTime> _lastRefreshedAt = {};
+  DateTime? _lastRefreshAllAt;
+
+  /// 该市场是否已过刷新冷却期。
+  bool canRefreshMarket(MarketType m) {
+    final at = _lastRefreshedAt[m];
+    return at == null || DateTime.now().difference(at) >= refreshCooldown;
+  }
+
+  /// 全部刷新是否已过冷却期。
+  bool canRefreshAll() {
+    final at = _lastRefreshAllAt;
+    return at == null || DateTime.now().difference(at) >= refreshCooldown;
+  }
+
   Future<void> load() async {
     state = state.copyWith(loadingProfiles: true);
     final profiles = await _repo.loadAll();
@@ -69,7 +87,7 @@ class AppController extends StateNotifier<AppState> {
       uploadOnly: prefs.getBool('upload_only') ?? false,
       loadingProfiles: false,
     );
-    if (selected != null) refreshStatuses();
+    if (selected != null) refreshStatuses(force: true);
   }
 
   void selectProfile(String packageName) {
@@ -82,7 +100,7 @@ class AppController extends StateNotifier<AppState> {
       clearApk: true,
       selectedMarkets: const {},
     );
-    refreshStatuses();
+    refreshStatuses(force: true);
   }
 
   Future<void> saveProfile(AppProfile profile) async {
@@ -100,7 +118,7 @@ class AppController extends StateNotifier<AppState> {
       statuses: const {},
     );
     await prefs.setString(_kLastProfile, profile.packageName);
-    refreshStatuses();
+    refreshStatuses(force: true);
   }
 
   Future<void> deleteProfile(String packageName) async {
@@ -119,41 +137,83 @@ class AppController extends StateNotifier<AppState> {
     );
     if (nextSel != null) {
       prefs.setString(_kLastProfile, nextSel);
-      refreshStatuses();
+      refreshStatuses(force: true);
     }
   }
 
   // ---- b: 状态查询 ----
 
-  Future<void> refreshStatuses() async {
+  Future<ApkStatus> _queryMarket(
+    AppProfile profile,
+    MarketType m,
+  ) async {
+    final cred = profile.credential(m);
+    if (!cred.isConfigured) {
+      return ApkStatus(
+        market: m,
+        ok: false,
+        error: cred.isIncomplete
+            ? '缺少凭证：${cred.missingRequiredLabels.join('、')}'
+            : '未配置',
+      );
+    }
+    final client = createMarketClient(cred, packageName: profile.packageName);
+    if (!client.supportsStatusQuery) {
+      return ApkStatus.notSupported(m);
+    }
+    try {
+      return await client.queryStatus();
+    } catch (e) {
+      return ApkStatus.failed(m, _err(e));
+    }
+  }
+
+  /// 刷新全部市场状态；[force] 用于内部流程(切换/保存配置等)绕过冷却期。
+  Future<void> refreshStatuses({bool force = false}) async {
+    if (!force && !canRefreshAll()) return;
     final profile = state.selectedProfile;
     if (profile == null) return;
+    final now = DateTime.now();
+    _lastRefreshAllAt = now;
+    final eligible = kAllMarkets
+        .where((m) => force || canRefreshMarket(m))
+        .toList(growable: false);
     state = state.copyWith(refreshingStatus: true);
-    final results = <MarketType, ApkStatus>{};
-    await Future.wait(kAllMarkets.map((m) async {
-      final cred = profile.credential(m);
-      if (!cred.isConfigured) {
-        results[m] = ApkStatus(
-          market: m,
-          ok: false,
-          error: cred.isIncomplete
-              ? '缺少凭证：${cred.missingRequiredLabels.join('、')}'
-              : '未配置',
-        );
-        return;
-      }
-      final client = createMarketClient(cred, packageName: profile.packageName);
-      if (!client.supportsStatusQuery) {
-        results[m] = ApkStatus.notSupported(m);
-        return;
-      }
-      try {
-        results[m] = await client.queryStatus();
-      } catch (e) {
-        results[m] = ApkStatus.failed(m, _err(e));
-      }
+    final results = <MarketType, ApkStatus>{...state.statuses};
+    await Future.wait(eligible.map((m) async {
+      _lastRefreshedAt[m] = now;
+      results[m] = await _queryMarket(profile, m);
     }));
+    if (state.selectedPackageName != profile.packageName) {
+      state = state.copyWith(
+        refreshingStatus: false,
+        refreshingMarkets: const {},
+      );
+      return;
+    }
     state = state.copyWith(statuses: results, refreshingStatus: false);
+  }
+
+  /// 刷新单个市场状态（5 秒内不可重复刷新）。
+  Future<void> refreshMarketStatus(MarketType m) async {
+    if (!canRefreshMarket(m)) return;
+    final profile = state.selectedProfile;
+    if (profile == null) return;
+    _lastRefreshedAt[m] = DateTime.now();
+    state = state.copyWith(
+      refreshingMarkets: {...state.refreshingMarkets, m},
+    );
+    final result = await _queryMarket(profile, m);
+    if (state.selectedPackageName != profile.packageName) {
+      state = state.copyWith(
+        refreshingMarkets: {...state.refreshingMarkets}..remove(m),
+      );
+      return;
+    }
+    state = state.copyWith(
+      statuses: {...state.statuses, m: result},
+      refreshingMarkets: {...state.refreshingMarkets}..remove(m),
+    );
   }
 
   // ---- c/d: APK 选择与上传 ----
@@ -246,7 +306,7 @@ class AppController extends StateNotifier<AppState> {
     );
     state = state.copyWith(uploading: false);
     // 上传后刷新状态(支持查询的市场)
-    refreshStatuses();
+    refreshStatuses(force: true);
   }
 
   String _err(Object e) {

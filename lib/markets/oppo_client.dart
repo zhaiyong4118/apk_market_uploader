@@ -78,6 +78,8 @@ class OppoClient extends MarketClient {
       versionName: (data['versionName'] ?? data['updateVersion'])?.toString(),
       status: _mapState(data['status'] ?? data['auditStatus']),
       updatedAt: data['updateTime']?.toString(),
+      auditOpinion: data['auditMessage']?.toString(),
+      updateDesc: (data['updateDesc'] ?? data['versionDesc'])?.toString(),
       error: (resp.data?['errno'] ?? 0) == 0 ? null : resp.data?['error']?.toString(),
     );
   }

@@ -66,6 +66,16 @@ class _MainPane extends StatelessWidget {
   }
 }
 
+/// 刷新冷却期内的提示。
+void _snackCooldown(BuildContext context) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    const SnackBar(
+      content: Text('刷新过于频繁，请 5 秒后再试'),
+      duration: Duration(seconds: 2),
+    ),
+  );
+}
+
 /// 左侧:市场状态纵向列表(顶部带刷新按钮)。
 class _StatusPane extends ConsumerWidget {
   const _StatusPane({required this.profile});
@@ -87,9 +97,14 @@ class _StatusPane extends ConsumerWidget {
               OutlinedButton.icon(
                 onPressed: refreshing
                     ? null
-                    : () => ref
-                        .read(appControllerProvider.notifier)
-                        .refreshStatuses(),
+                    : () {
+                        final ctrl = ref.read(appControllerProvider.notifier);
+                        if (!ctrl.canRefreshAll()) {
+                          _snackCooldown(context);
+                          return;
+                        }
+                        ctrl.refreshStatuses();
+                      },
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(0, 32),
                   padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -438,7 +453,8 @@ class _StatusList extends StatelessWidget {
   Widget build(BuildContext context) {
     return Consumer(
       builder: (context, ref, _) {
-        final statuses = ref.watch(appControllerProvider).statuses;
+        final state = ref.watch(appControllerProvider);
+        final statuses = state.statuses;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -451,6 +467,15 @@ class _StatusList extends StatelessWidget {
                   status: statuses[m],
                   credential: profile.credential(m),
                   packageName: profile.packageName,
+                  refreshing: state.refreshingMarkets.contains(m),
+                  onRefresh: () {
+                    final ctrl = ref.read(appControllerProvider.notifier);
+                    if (!ctrl.canRefreshMarket(m)) {
+                      _snackCooldown(context);
+                      return;
+                    }
+                    ctrl.refreshMarketStatus(m);
+                  },
                 ),
               ),
           ],

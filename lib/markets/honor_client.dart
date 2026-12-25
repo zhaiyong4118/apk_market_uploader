@@ -107,6 +107,10 @@ class HonorClient extends MarketClient {
       versionCode: int.tryParse('${map['versionCode']}'),
       status: _mapAuditResult(map['auditResult']),
       auditOpinion: map['auditMessage']?.toString(),
+      updateDesc: (map['updateDesc'] ??
+              map['newFeature'] ??
+              map['releaseNote'])
+          ?.toString(),
     );
   }
 

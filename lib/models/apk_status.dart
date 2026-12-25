@@ -33,6 +33,7 @@ class ApkStatus {
     this.status,
     this.updatedAt,
     this.auditOpinion,
+    this.updateDesc,
     this.error,
   });
 
@@ -49,6 +50,9 @@ class ApkStatus {
 
   /// 审核意见(若接口返回)。
   final String? auditOpinion;
+
+  /// 当前版本的更新说明(若接口返回)。
+  final String? updateDesc;
 
   /// 失败原因。
   final String? error;

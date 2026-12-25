@@ -17,12 +17,16 @@ class MarketStatusCard extends ConsumerWidget {
     required this.status,
     required this.credential,
     required this.packageName,
+    this.refreshing = false,
+    this.onRefresh,
   });
 
   final MarketType market;
   final ApkStatus? status;
   final MarketCredential credential;
   final String packageName;
+  final bool refreshing;
+  final VoidCallback? onRefresh;
 
   bool get _notSupported => (status?.error ?? '').contains('未开放');
 
@@ -57,6 +61,11 @@ class MarketStatusCard extends ConsumerWidget {
                   ),
                   const SizedBox(width: 6),
                   _pill(configured: configured, incomplete: incomplete),
+                  const SizedBox(width: 2),
+                  _RefreshButton(
+                    refreshing: refreshing,
+                    onPressed: onRefresh,
+                  ),
                 ],
               ),
               const SizedBox(height: 12),
@@ -294,13 +303,20 @@ class _Body extends StatelessWidget {
             ),
           ],
         ),
+        if ((s.updateDesc ?? '').trim().isNotEmpty) ...[
+          const SizedBox(height: 5),
+          _EllipsisLine(
+            text: '更新说明：${s.updateDesc!.trim()}',
+            tooltip: s.updateDesc!.trim(),
+            color: AppColors.textSecondary,
+          ),
+        ],
         if ((s.auditOpinion ?? '').trim().isNotEmpty) ...[
           const SizedBox(height: 5),
-          Text(
-            '审核意见：${s.auditOpinion}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 11.5, color: AppColors.danger),
+          _EllipsisLine(
+            text: '审核意见：${s.auditOpinion!.trim()}',
+            tooltip: s.auditOpinion!.trim(),
+            color: AppColors.danger,
           ),
         ],
       ],
@@ -341,6 +357,60 @@ class _Body extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// 单行展示，鼠标悬停通过 Tooltip 展示完整内容。
+class _EllipsisLine extends StatelessWidget {
+  const _EllipsisLine({
+    required this.text,
+    required this.tooltip,
+    required this.color,
+  });
+
+  final String text;
+  final String tooltip;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      waitDuration: const Duration(milliseconds: 300),
+      child: Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: 11.5, color: color),
+      ),
+    );
+  }
+}
+
+/// 卡片右上角单市场刷新按钮。
+class _RefreshButton extends StatelessWidget {
+  const _RefreshButton({required this.refreshing, this.onPressed});
+
+  final bool refreshing;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      tooltip: '刷新该市场',
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(width: 26, height: 26),
+      splashRadius: 15,
+      iconSize: 15,
+      onPressed: refreshing ? null : onPressed,
+      icon: refreshing
+          ? const SizedBox(
+              width: 12,
+              height: 12,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : const Icon(Icons.refresh, size: 15, color: AppColors.textSecondary),
     );
   }
 }

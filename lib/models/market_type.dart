@@ -9,6 +9,7 @@ class CredentialFieldSpec {
     this.required = true,
     this.secret = false,
     this.multiline = false,
+    this.fileDrop = false,
     this.hint,
   });
 
@@ -26,6 +27,9 @@ class CredentialFieldSpec {
 
   /// 是否多行输入(公钥/私钥等)。
   final bool multiline;
+
+  /// 是否支持拖入本地文件自动解析写入(如小米公钥 .cer)。
+  final bool fileDrop;
 
   final String? hint;
 }
@@ -122,7 +126,8 @@ final Map<MarketType, MarketInfo> kMarkets = {
           label: '公钥',
           secret: true,
           multiline: true,
-          hint: '从开放平台下载的公钥内容'),
+          fileDrop: true,
+          hint: '拖入公钥 .cer 文件自动解析，或粘贴 PEM 公钥内容'),
       CredentialFieldSpec(
           key: 'privateKey',
           label: '私钥 / 访问密码',
@@ -134,13 +139,13 @@ final Map<MarketType, MarketInfo> kMarkets = {
         'https://dev.mi.com/xiaomihyperos/documentation/detail?pId=1134',
     guideSteps: [
       '登录小米开放平台（dev.mi.com）→ 右上角「管理中心」→ 左侧菜单「应用服务 → 自动发布接口」。',
-      '获取公钥：在页面「版本状态 → 获取公钥」点击「下载公钥文件」，用文本编辑器打开 .cer 文件并复制全部内容填入「公钥」。',
+      '获取公钥：在页面「版本状态 → 获取公钥」点击「下载公钥文件」，将 .cer 文件直接拖入配置弹窗的「公钥」输入框即可自动解析；也可用文本编辑器打开复制内容粘贴。',
       '获取私钥：在「获取私钥」处点击「重置私钥」生成私钥字符串填入「私钥」；未重置过私钥时也可填开发者的登录密码。',
       '「小米账号」填写登录小米开放平台的邮箱。',
     ],
     guidePitfalls: [
       '「自动发布接口」在管理中心左侧「应用服务」菜单下，不在应用管理或推送页。',
-      '公钥要填下载的 .cer 文件全文（包含 BEGIN/END 行），不是 AppKey。',
+      '公钥不要手动改写：直接把下载的 .cer 文件拖入输入框即可；若手动复制，注意保留完整的 PEM 标记，标记缺空格或与内容粘连会导致解析失败。',
       '重置私钥后旧私钥立即失效，且作用于名下所有应用。',
       '小米上传即提交审核，不支持仅上传；状态查询只能拿到线上最新版本，官方未开放审核中版本/审核状态接口。',
     ],

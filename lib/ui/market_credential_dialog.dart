@@ -1,7 +1,11 @@
+import 'dart:io';
+
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../markets/signing/xiaomi_signer.dart';
 import '../models/market_credential.dart';
 import '../models/market_type.dart';
 import '../providers/app_controller.dart';
@@ -48,6 +52,7 @@ class _MarketCredentialDialogState
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   late final Map<String, TextEditingController> _ctrls;
   final Map<String, bool> _obscure = {};
+  final Set<String> _dropHover = {};
   bool _saving = false;
 
   MarketType get _m => widget.market;
@@ -75,9 +80,21 @@ class _MarketCredentialDialogState
         type: _m,
         fields: {
           for (final e in _ctrls.entries)
-            if (e.value.text.trim().isNotEmpty) e.key: e.value.text.trim(),
+            if (e.value.text.trim().isNotEmpty)
+              e.key: _normalizeField(e.key, e.value.text.trim()),
         },
       );
+
+  /// 支持拖入文件的字段(如小米公钥)保存前统一规范化。
+  String _normalizeField(String key, String value) {
+    final spec = _m.info.fields.where((f) => f.key == key).firstOrNull;
+    if (spec?.fileDrop != true) return value;
+    try {
+      return XiaomiSigner.normalizePublicKeyPem(value);
+    } catch (_) {
+      return value;
+    }
+  }
 
   Future<void> _save() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
@@ -108,13 +125,13 @@ class _MarketCredentialDialogState
     }
   }
 
-  void _snack(String msg) {
+  void _snack(String msg, {bool error = true}) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(msg),
-        duration: const Duration(seconds: 3),
-        backgroundColor: AppColors.danger,
+        duration: Duration(seconds: error ? 3 : 2),
+        backgroundColor: error ? AppColors.danger : null,
       ),
     );
   }
@@ -391,38 +408,93 @@ class _MarketCredentialDialogState
   }
 
   Widget _fieldInput(CredentialFieldSpec f) {
+    final field = _textField(f);
+    final content = f.fileDrop
+        ? DropTarget(
+            onDragEntered: (_) => setState(() => _dropHover.add(f.key)),
+            onDragExited: (_) => setState(() => _dropHover.remove(f.key)),
+            onDragDone: (d) => _loadKeyFile(f, d),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(
+                  color: _dropHover.contains(f.key)
+                      ? AppColors.primary
+                      : Colors.transparent,
+                  width: 1.4,
+                ),
+              ),
+              child: field,
+            ),
+          )
+        : field;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: content,
+    );
+  }
+
+  Future<void> _loadKeyFile(
+    CredentialFieldSpec f,
+    DropDoneDetails detail,
+  ) async {
+    setState(() => _dropHover.remove(f.key));
+    final path = detail.files.firstOrNull?.path;
+    if (path == null) return;
+    try {
+      final bytes = await File(path).readAsBytes();
+      final pem = XiaomiSigner.normalizePublicKeyFile(bytes);
+      if (!mounted) return;
+      _ctrls[f.key]!.text = pem;
+      _obscure[f.key] = false;
+      setState(() {});
+      _snack('已解析公钥文件：${path.split('/').last}', error: false);
+    } catch (e) {
+      _snack(
+        e is FormatException ? '公钥文件解析失败: ${e.message}' : '读取公钥文件失败: $e',
+      );
+    }
+  }
+
+  Widget _textField(CredentialFieldSpec f) {
     final ctrl = _ctrls[f.key]!;
     final isSecret = f.secret;
     final hiding = _obscure[f.key] ?? isSecret;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: TextFormField(
-        controller: ctrl,
-        obscureText: isSecret && hiding,
-        maxLines: isSecret && hiding ? 1 : (f.multiline ? 3 : 1),
-        onChanged: (_) => setState(() {}),
-        validator: (v) {
-          if (!f.required) return null;
-          if (!_hasValue) return null;
-          if ((v?.trim() ?? '').isEmpty) return '请填写 ${f.label}';
-          return null;
-        },
-        decoration: InputDecoration(
-          labelText: f.label + (f.required ? ' *' : ''),
-          hintText: f.hint,
-          suffixIcon: isSecret
-              ? IconButton(
-                  tooltip: hiding ? '显示' : '隐藏',
-                  icon: Icon(
-                    hiding
-                        ? Icons.visibility_off_outlined
-                        : Icons.visibility_outlined,
-                    size: 17,
-                  ),
-                  onPressed: () => setState(() => _obscure[f.key] = !hiding),
-                )
-              : null,
-        ),
+    return TextFormField(
+      controller: ctrl,
+      obscureText: isSecret && hiding,
+      maxLines: isSecret && hiding ? 1 : (f.multiline ? 3 : 1),
+      onChanged: (_) => setState(() {}),
+      validator: (v) {
+        if (!f.required) return null;
+        if (!_hasValue) return null;
+        final s = v?.trim() ?? '';
+        if (s.isEmpty) return '请填写 ${f.label}';
+        if (f.fileDrop) {
+          try {
+            XiaomiSigner.normalizePublicKeyPem(s);
+          } on FormatException {
+            return '公钥格式无法识别，请拖入 .cer 公钥文件或粘贴完整 PEM 公钥';
+          }
+        }
+        return null;
+      },
+      decoration: InputDecoration(
+        labelText: f.label + (f.required ? ' *' : ''),
+        hintText: f.hint,
+        suffixIcon: isSecret
+            ? IconButton(
+                tooltip: hiding ? '显示' : '隐藏',
+                icon: Icon(
+                  hiding
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  size: 17,
+                ),
+                onPressed: () => setState(() => _obscure[f.key] = !hiding),
+              )
+            : null,
       ),
     );
   }

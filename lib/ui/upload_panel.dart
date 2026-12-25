@@ -572,29 +572,21 @@ class _MarketPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (context, c) {
-      const spacing = 10.0;
-      final cols = (c.maxWidth / 200).floor().clamp(2, 5);
-      final w = (c.maxWidth - spacing * (cols - 1)) / cols;
-      return Wrap(
-        spacing: spacing,
-        runSpacing: spacing,
-        children: [
-          for (final m in kAllMarkets)
-            SizedBox(
-              width: w,
-              child: _MarketTile(
-                market: m,
-                credential: profile?.credential(m),
-                selected: selected.contains(m),
-                uploadOnly: uploadOnly,
-                onToggle: (v) => onToggle(m, v),
-                onConfigure: () => onConfigure(m),
-              ),
-            ),
-        ],
-      );
-    });
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final m in kAllMarkets)
+          _MarketTile(
+            market: m,
+            credential: profile?.credential(m),
+            selected: selected.contains(m),
+            uploadOnly: uploadOnly,
+            onToggle: (v) => onToggle(m, v),
+            onConfigure: () => onConfigure(m),
+          ),
+      ],
+    );
   }
 }
 
@@ -624,84 +616,64 @@ class _MarketTile extends StatelessWidget {
     final usable = configured && !disabledByMode;
     final isSelected = selected && usable;
 
-    final String detail;
-    Color detailColor = AppColors.textTertiary;
-    if (incomplete) {
-      detail = '缺少 ${missing.join('、')}';
-      detailColor = AppColors.warning;
-    } else if (!configured) {
-      detail = '未配置 · 点击配置';
-    } else if (disabledByMode) {
-      detail = '不支持仅上传';
-    } else {
-      detail = isSelected ? '将上传至该市场' : '点击选择';
-      if (isSelected) detailColor = AppColors.primary;
-    }
-
     final VoidCallback? onTap = usable
         ? () => onToggle(!isSelected)
         : (!configured && !disabledByMode ? onConfigure : null);
 
+    final String tip;
+    if (incomplete) {
+      tip = '缺少 ${missing.join('、')}，补全后可选择';
+    } else if (!configured) {
+      tip = '未配置凭证，点击配置';
+    } else if (disabledByMode) {
+      tip = '该市场不支持仅上传';
+    } else {
+      tip = '${market.displayName} · ${isSelected ? '已选择' : '点击选择'}';
+    }
+
     return Tooltip(
-      message: !configured
-          ? (incomplete ? '补全凭证后可选择' : '启用并填写凭证后可选择')
-          : (disabledByMode ? '该市场不支持仅上传' : market.displayName),
+      message: tip,
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(11),
+          borderRadius: BorderRadius.circular(9),
           onTap: onTap,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 140),
-            padding: const EdgeInsets.fromLTRB(10, 9, 10, 9),
+            padding: const EdgeInsets.fromLTRB(8, 6, 10, 6),
             decoration: BoxDecoration(
               color: isSelected
                   ? AppColors.primarySoft
                   : (usable ? AppColors.surface : AppColors.surfaceMuted),
-              borderRadius: BorderRadius.circular(11),
+              borderRadius: BorderRadius.circular(9),
               border: Border.all(
-                color: isSelected ? AppColors.primary : AppColors.border,
+                color: isSelected
+                    ? AppColors.primary
+                    : (incomplete
+                        ? AppColors.warning.withValues(alpha: 0.6)
+                        : AppColors.border),
                 width: isSelected ? 1.4 : 1,
               ),
             ),
             child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
                 Opacity(
                   opacity: usable || incomplete ? 1 : 0.55,
-                  child: MarketBadge(market, size: 28),
-                ),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        market.displayName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: usable
-                              ? AppColors.textPrimary
-                              : AppColors.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        detail,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: detailColor,
-                        ),
-                      ),
-                    ],
-                  ),
+                  child: MarketBadge(market, size: 20),
                 ),
                 const SizedBox(width: 6),
+                Text(
+                  market.shortName,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color:
+                        usable ? AppColors.textPrimary : AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(width: 8),
                 _CheckMark(selected: isSelected, usable: usable),
               ],
             ),
@@ -720,8 +692,8 @@ class _CheckMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 18,
-      height: 18,
+      width: 16,
+      height: 16,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
@@ -734,7 +706,7 @@ class _CheckMark extends StatelessWidget {
         ),
       ),
       child: selected
-          ? const Icon(Icons.check, size: 12, color: Colors.white)
+          ? const Icon(Icons.check, size: 11, color: Colors.white)
           : null,
     );
   }

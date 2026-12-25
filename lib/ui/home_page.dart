@@ -48,7 +48,7 @@ class _MainPane extends StatelessWidget {
         Expanded(
           child: LayoutBuilder(
             builder: (context, c) {
-              final leftWidth = c.maxWidth < 1080 ? 380.0 : 440.0;
+              final leftWidth = c.maxWidth < 1100 ? 400.0 : 460.0;
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

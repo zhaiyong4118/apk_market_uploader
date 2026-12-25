@@ -43,6 +43,7 @@ class MarketInfo {
   const MarketInfo({
     required this.type,
     required this.displayName,
+    required this.shortName,
     required this.fields,
     required this.supportsStatusQuery,
     required this.supportsUploadOnly,
@@ -54,6 +55,9 @@ class MarketInfo {
 
   final MarketType type;
   final String displayName;
+
+  /// 精简展示名(用于紧凑的市场选择项)。
+  final String shortName;
   final List<CredentialFieldSpec> fields;
 
   /// b: 是否支持 API 查询审核状态(小米 = false)。
@@ -95,6 +99,7 @@ final Map<MarketType, MarketInfo> kMarkets = {
   MarketType.huawei: MarketInfo(
     type: MarketType.huawei,
     displayName: '华为应用市场',
+    shortName: '华为',
     supportsStatusQuery: true,
     supportsUploadOnly: true,
     fields: [
@@ -120,6 +125,7 @@ final Map<MarketType, MarketInfo> kMarkets = {
   MarketType.xiaomi: MarketInfo(
     type: MarketType.xiaomi,
     displayName: '小米应用商店',
+    shortName: '小米',
     supportsStatusQuery: true,
     supportsUploadOnly: false,
     fields: [
@@ -163,6 +169,7 @@ final Map<MarketType, MarketInfo> kMarkets = {
   MarketType.oppo: MarketInfo(
     type: MarketType.oppo,
     displayName: 'OPPO 软件商店',
+    shortName: 'OPPO',
     supportsStatusQuery: true,
     supportsUploadOnly: true,
     fields: [
@@ -191,6 +198,7 @@ final Map<MarketType, MarketInfo> kMarkets = {
   MarketType.vivo: MarketInfo(
     type: MarketType.vivo,
     displayName: 'vivo 应用商店',
+    shortName: 'VIVO',
     supportsStatusQuery: true,
     supportsUploadOnly: true,
     fields: [
@@ -214,6 +222,7 @@ final Map<MarketType, MarketInfo> kMarkets = {
   MarketType.honor: MarketInfo(
     type: MarketType.honor,
     displayName: '荣耀应用市场',
+    shortName: '荣耀',
     supportsStatusQuery: true,
     supportsUploadOnly: true,
     fields: [
@@ -238,6 +247,7 @@ final Map<MarketType, MarketInfo> kMarkets = {
 extension MarketTypeX on MarketType {
   MarketInfo get info => kMarkets[this]!;
   String get displayName => info.displayName;
+  String get shortName => info.shortName;
 
   /// 稳定的持久化 key。
   String get storageKey => name;

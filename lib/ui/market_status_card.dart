@@ -59,15 +59,13 @@ class MarketStatusCard extends ConsumerWidget {
               ],
             ),
             const SizedBox(height: 12),
-            Expanded(
-              child: _Body(
-                market: market,
-                status: status,
-                configured: configured,
-                incomplete: incomplete,
-                missingLabels: credential.missingRequiredLabels,
-                notSupported: _notSupported,
-              ),
+            _Body(
+              market: market,
+              status: status,
+              configured: configured,
+              incomplete: incomplete,
+              missingLabels: credential.missingRequiredLabels,
+              notSupported: _notSupported,
             ),
             const SizedBox(height: 6),
             Row(

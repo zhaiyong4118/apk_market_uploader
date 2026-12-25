@@ -71,6 +71,8 @@ class _UploadPanelState extends ConsumerState<UploadPanel> {
     final controller = ref.read(appControllerProvider.notifier);
     final profile = state.selectedProfile;
     final selectedCount = state.uploadableSelectedMarkets.length;
+    final canBulkToggle =
+        state.selectableMarkets.isNotEmpty && !state.uploading;
 
     return Card(
       child: Padding(
@@ -140,6 +142,19 @@ class _UploadPanelState extends ConsumerState<UploadPanel> {
                   '已选 $selectedCount 个',
                   style: const TextStyle(
                       fontSize: 11.5, color: AppColors.textTertiary),
+                ),
+                const Spacer(),
+                _BulkAction(
+                  icon: Icons.done_all,
+                  label: '全选',
+                  onTap: canBulkToggle ? controller.selectAllMarkets : null,
+                ),
+                const SizedBox(width: 4),
+                _BulkAction(
+                  icon: Icons.flip_to_back,
+                  label: '反选',
+                  onTap:
+                      canBulkToggle ? controller.invertMarketSelection : null,
                 ),
               ],
             ),
@@ -493,6 +508,46 @@ class _Banner extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _BulkAction extends StatelessWidget {
+  const _BulkAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    final color = enabled ? AppColors.textSecondary : AppColors.textTertiary;
+    return InkWell(
+      borderRadius: BorderRadius.circular(6),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 13, color: color),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w500,
+                color: color,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -46,34 +46,68 @@ class _MainPane extends ConsumerWidget {
           refreshing: state.refreshingStatus,
         ),
         Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(28, 24, 28, 36),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1120),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const SectionHeading(
-                      title: '市场状态',
-                      subtitle: '各市场最新版本与审核进度',
-                    ),
-                    const SizedBox(height: 12),
-                    _StatusGrid(profile: profile),
-                    const SizedBox(height: 28),
-                    const SectionHeading(
-                      title: '发布 APK',
-                      subtitle: '拖入安装包，选择目标市场后一键分发',
-                    ),
-                    const SizedBox(height: 12),
-                    const UploadPanel(),
-                  ],
-                ),
-              ),
-            ),
+          child: LayoutBuilder(
+            builder: (context, c) {
+              final leftWidth = c.maxWidth < 1080 ? 336.0 : 380.0;
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    width: leftWidth,
+                    child: _StatusPane(profile: profile),
+                  ),
+                  const VerticalDivider(width: 1, thickness: 1),
+                  const Expanded(child: _PublishPane()),
+                ],
+              );
+            },
           ),
         ),
       ],
+    );
+  }
+}
+
+/// 左侧:市场状态纵向列表。
+class _StatusPane extends StatelessWidget {
+  const _StatusPane({required this.profile});
+  final AppProfile profile;
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 22, 20, 32),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SectionHeading(title: '市场状态', subtitle: '各市场审核进度'),
+          const SizedBox(height: 12),
+          _StatusList(profile: profile),
+        ],
+      ),
+    );
+  }
+}
+
+/// 右侧:发布 APK、更新说明、发布市场与上传操作。
+class _PublishPane extends StatelessWidget {
+  const _PublishPane();
+
+  @override
+  Widget build(BuildContext context) {
+    return const SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(24, 22, 28, 36),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SectionHeading(
+            title: '发布 APK',
+            subtitle: '拖入安装包，选择目标市场后一键分发',
+          ),
+          SizedBox(height: 12),
+          UploadPanel(),
+        ],
+      ),
     );
   }
 }
@@ -373,8 +407,8 @@ class _PkgPill extends StatelessWidget {
   }
 }
 
-class _StatusGrid extends StatelessWidget {
-  const _StatusGrid({required this.profile});
+class _StatusList extends StatelessWidget {
+  const _StatusList({required this.profile});
   final AppProfile profile;
 
   @override
@@ -382,29 +416,22 @@ class _StatusGrid extends StatelessWidget {
     return Consumer(
       builder: (context, ref, _) {
         final statuses = ref.watch(appControllerProvider).statuses;
-        return LayoutBuilder(builder: (context, c) {
-          const spacing = 14.0;
-          const cardHeight = 176.0;
-          final cols = c.maxWidth >= 1240 ? 5 : (c.maxWidth >= 780 ? 3 : 2);
-          final w = (c.maxWidth - spacing * (cols - 1)) / cols;
-          return Wrap(
-            spacing: spacing,
-            runSpacing: spacing,
-            children: [
-              for (final m in kAllMarkets)
-                SizedBox(
-                  width: w,
-                  height: cardHeight,
-                  child: MarketStatusCard(
-                    market: m,
-                    status: statuses[m],
-                    credential: profile.credential(m),
-                    packageName: profile.packageName,
-                  ),
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final m in kAllMarkets)
+              Padding(
+                padding: EdgeInsets.only(
+                    bottom: m == kAllMarkets.last ? 0 : 12),
+                child: MarketStatusCard(
+                  market: m,
+                  status: statuses[m],
+                  credential: profile.credential(m),
+                  packageName: profile.packageName,
                 ),
-            ],
-          );
-        });
+              ),
+          ],
+        );
       },
     );
   }

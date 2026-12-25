@@ -69,5 +69,14 @@ void main() {
       );
       expect(state.uploadableSelectedMarkets, [MarketType.huawei]);
     });
+
+    test('可勾选市场只含已配置且符合模式的市场', () {
+      final state = AppState(
+        profiles: [profile()],
+        selectedPackageName: 'com.demo.app',
+        uploadOnly: true,
+      );
+      expect(state.selectableMarkets, {MarketType.huawei});
+    });
   });
 }

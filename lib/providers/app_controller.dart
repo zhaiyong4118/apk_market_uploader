@@ -194,6 +194,19 @@ class AppController extends StateNotifier<AppState> {
     state = state.copyWith(selectedMarkets: set);
   }
 
+  /// 一键全选:选中当前可用的全部市场。
+  void selectAllMarkets() {
+    state = state.copyWith(selectedMarkets: {...state.selectableMarkets});
+  }
+
+  /// 一键反选:在可用市场范围内反转勾选。
+  void invertMarketSelection() {
+    final selectable = state.selectableMarkets;
+    state = state.copyWith(
+      selectedMarkets: selectable.difference(state.selectedMarkets).toSet(),
+    );
+  }
+
   void setUpdateDesc(String v) => state = state.copyWith(updateDesc: v);
 
   void setUploadOnly(bool v) {

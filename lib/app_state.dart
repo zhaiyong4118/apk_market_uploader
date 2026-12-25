@@ -57,16 +57,20 @@ class AppState {
     return targets.isNotEmpty;
   }
 
+  /// 当前配置下可勾选的市场(凭证齐全,且符合仅上传模式)。
+  Set<MarketType> get selectableMarkets {
+    final profile = selectedProfile;
+    if (profile == null) return const {};
+    return {
+      for (final m in profile.configuredMarkets)
+        if (!uploadOnly || m.info.supportsUploadOnly) m,
+    };
+  }
+
   /// 勾选且凭证齐全、且符合当前模式的市场。
   List<MarketType> get uploadableSelectedMarkets {
-    final profile = selectedProfile;
-    if (profile == null) return const [];
-    return selectedMarkets.where((m) {
-      final cred = profile.credential(m);
-      if (!cred.isConfigured) return false;
-      if (uploadOnly && !m.info.supportsUploadOnly) return false;
-      return true;
-    }).toList(growable: false);
+    final selectable = selectableMarkets;
+    return selectedMarkets.where(selectable.contains).toList(growable: false);
   }
 
   AppState copyWith({

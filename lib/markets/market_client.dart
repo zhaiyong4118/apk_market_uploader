@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 import '../models/apk_info.dart';
 import '../models/apk_status.dart';
@@ -42,12 +45,20 @@ class SubmitResult {
 /// [supportsUploadOnly] 暴露给上层 UI 与编排器。
 abstract class MarketClient {
   MarketClient(this.credential, {required this.packageName, Dio? dio})
-      : dio = dio ??
-            Dio(BaseOptions(
-              connectTimeout: const Duration(seconds: 20),
-              receiveTimeout: const Duration(seconds: 120),
-              responseType: ResponseType.json,
-            ));
+      : dio = dio ?? _createDio();
+
+  static Dio _createDio() {
+    final dio = Dio(BaseOptions(
+      connectTimeout: const Duration(seconds: 20),
+      receiveTimeout: const Duration(seconds: 120),
+      responseType: ResponseType.json,
+    ));
+    // 调试期打印请求/响应 JSON（敏感字段脱敏），便于核对各市场接口字段。
+    if (kDebugMode && !const bool.fromEnvironment('FLUTTER_TEST')) {
+      dio.interceptors.add(_debugLogInterceptor());
+    }
+    return dio;
+  }
 
   final MarketCredential credential;
   final Dio dio;
@@ -72,4 +83,96 @@ abstract class MarketClient {
 
   /// c: 提交审核;[upload] 为上一步上传结果(部分市场需要引用)。
   Future<SubmitResult> submitReview({String? updateDesc, UploadResult? upload});
+}
+
+const _maxLogLength = 8000;
+
+Interceptor _debugLogInterceptor() => InterceptorsWrapper(
+      onRequest: (options, handler) {
+        final uri = options.uri;
+        debugPrint('[net] --> ${options.method} ${uri.host}${uri.path}');
+        if (uri.queryParameters.isNotEmpty) {
+          debugPrint('[net]     query: ${_safeLog(uri.queryParameters)}');
+        }
+        final data = options.data;
+        if (data is FormData) {
+          final fields = {for (final e in data.fields) e.key: e.value};
+          debugPrint(
+              '[net]     form: ${_safeLog(fields)} files=${data.files.map((f) => f.key).toList()}');
+        } else if (data != null) {
+          debugPrint('[net]     body: ${_safeLog(data)}');
+        }
+        handler.next(options);
+      },
+      onResponse: (response, handler) {
+        final req = response.requestOptions;
+        debugPrint(
+            '[net] <-- ${response.statusCode} ${req.uri.host}${req.uri.path} ${_safeLog(response.data)}');
+        handler.next(response);
+      },
+      onError: (e, handler) {
+        final req = e.requestOptions;
+        debugPrint(
+            '[net] <!! ${e.response?.statusCode ?? ''} ${req.uri.host}${req.uri.path} ${e.message} ${_safeLog(e.response?.data)}');
+        handler.next(e);
+      },
+    );
+
+/// 脱敏后序列化为单行 JSON;过长时截断。
+String _safeLog(Object? data) {
+  final source = data is String ? _tryDecodeJson(data) : data;
+  String out;
+  try {
+    out = jsonEncode(_maskValue(source));
+  } catch (_) {
+    out = '$source';
+  }
+  if (out.length > _maxLogLength) {
+    out = '${out.substring(0, _maxLogLength)}…(共${out.length}字符)';
+  }
+  return out;
+}
+
+Object? _tryDecodeJson(String text) {
+  try {
+    return jsonDecode(text);
+  } catch (_) {
+    return text;
+  }
+}
+
+Object? _maskValue(Object? value) {
+  if (value is Map) {
+    return {
+      for (final e in value.entries)
+        '${e.key}': _isSensitiveKey('${e.key}')
+            ? '***'
+            : _maskValue(e.value),
+    };
+  }
+  if (value is List) return value.map(_maskValue).toList();
+  if (value is String) {
+    return value
+        .replaceAllMapped(RegExp(r'1[3-9]\d{9}'), (_) => '1**********')
+        .replaceAllMapped(
+            RegExp(r'[\w.+-]+@[\w-]+\.[\w.-]+'), (_) => '***@***');
+  }
+  return value;
+}
+
+bool _isSensitiveKey(String key) {
+  final k = key.toLowerCase();
+  return k.contains('secret') ||
+      k.contains('password') ||
+      k.contains('privatekey') ||
+      k.contains('token') ||
+      k.contains('mobile') ||
+      k.contains('phone') ||
+      k.contains('email') ||
+      k.contains('username') ||
+      k == 'sign' ||
+      k == 'sig' ||
+      k == 'signature' ||
+      k == 'test_desc' ||
+      k == 'remark';
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../models/market_type.dart';
 import 'theme.dart';
@@ -12,16 +13,16 @@ Color marketColor(MarketType m) => switch (m) {
       MarketType.honor => const Color(0xFF0F62FE),
     };
 
-/// 市场单字缩写(用于徽标)。
-String marketShort(MarketType m) => switch (m) {
-      MarketType.huawei => '华',
-      MarketType.xiaomi => '米',
-      MarketType.oppo => 'O',
-      MarketType.vivo => 'V',
-      MarketType.honor => '荣',
+/// Logo 在徽标内的占比(横向字标适当放大)。
+double _logoScale(MarketType m) => switch (m) {
+      MarketType.huawei => 0.68,
+      MarketType.xiaomi => 0.68,
+      MarketType.oppo => 0.78,
+      MarketType.vivo => 0.78,
+      MarketType.honor => 0.84,
     };
 
-/// 圆角方形市场徽标。
+/// 圆角方形市场徽标(品牌色底 + 官方品牌 Logo)。
 class MarketBadge extends StatelessWidget {
   const MarketBadge(this.market, {super.key, this.size = 28});
 
@@ -30,23 +31,20 @@ class MarketBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = marketColor(market);
+    final logoSize = size * _logoScale(market);
     return Container(
       width: size,
       height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
+        color: marketColor(market),
         borderRadius: BorderRadius.circular(size * 0.3),
       ),
-      child: Text(
-        marketShort(market),
-        style: TextStyle(
-          fontSize: size * 0.46,
-          fontWeight: FontWeight.w700,
-          color: color,
-          height: 1,
-        ),
+      child: SvgPicture.asset(
+        'assets/markets/${market.storageKey}.svg',
+        width: logoSize,
+        height: logoSize,
+        fit: BoxFit.contain,
       ),
     );
   }

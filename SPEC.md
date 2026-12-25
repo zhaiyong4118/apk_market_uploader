@@ -172,6 +172,7 @@ SubmitResult { ok, error }
 | APK 元信息解析 | **纯 Dart 自研**:`archive` 打开 APK → 解析二进制 `AndroidManifest.xml`(最小 AXML reader),详见 §6.1 |
 | 包格式 | 仅 APK(不支持 AAB) |
 | UI | Flutter Material + 自定义主题/组件(`theme.dart`/`widgets.dart`);`pubspec.yaml` 中的 `material_ui` 未实际使用 |
+| 市场 Logo | `flutter_svg` 渲染内置白色官方品牌图形(`assets/markets/*.svg`,取自 simple-icons CC0),叠在品牌色圆角方块上 |
 
 ### 6.1 APK 解析方案(已定)
 
@@ -190,6 +191,8 @@ SubmitResult { ok, error }
 ## 7. 架构与目录结构
 
 ```
+assets/
+  markets/                       // 五市场官方品牌 Logo SVG(huawei/xiaomi/oppo/vivo/honor)
 lib/
   main.dart                      // 初始化 SharedPreferences + ProviderScope
   app.dart                       // MaterialApp / 主题 / 入口 HomePage

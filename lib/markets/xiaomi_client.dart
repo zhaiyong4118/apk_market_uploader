@@ -58,12 +58,20 @@ class XiaomiClient extends MarketClient {
           ? rawCode.toInt()
           : int.tryParse('${rawCode ?? ''}');
       final exists = info is Map && map.isNotEmpty;
+      // /dev/query 只返回线上版本，不返回审核中版本；updateVersion=false 时表示版本更新
+      // 正在审核/处理中（审核期间不允许再次更新版本），据此映射为审核中。
+      final updateVersion = body?['updateVersion'];
+      final reviewing = exists && (updateVersion == false || updateVersion?.toString().toLowerCase() == 'false');
       return ApkStatus(
         market: type,
         ok: true,
         versionName: map['versionName']?.toString(),
         versionCode: versionCode,
-        status: exists ? ReviewStatus.published : ReviewStatus.notFound,
+        status: !exists
+            ? ReviewStatus.notFound
+            : reviewing
+                ? ReviewStatus.reviewing
+                : ReviewStatus.published,
       );
     } catch (e) {
       return ApkStatus.failed(type, '$e'.replaceFirst('Exception: ', ''));

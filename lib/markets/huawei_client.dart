@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -61,6 +62,25 @@ class HuaweiClient extends MarketClient {
         'client_id': _clientId,
         'Content-Type': 'application/json',
       };
+
+  /// 解析响应中的 ret(文档声明为 JSON 字符串,实际也可能直接是对象)。
+  Map<String, dynamic> _ret(Map<String, dynamic>? body) {
+    final raw = body?['ret'];
+    if (raw is Map) return raw.cast<String, dynamic>();
+    if (raw is String && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) return decoded.cast<String, dynamic>();
+      } catch (_) {}
+    }
+    return const {};
+  }
+
+  /// 读取业务返回码(兼容数字/字符串)。
+  String? _retCode(Map<String, dynamic>? body) {
+    final code = _ret(body)['code'] ?? body?['code'];
+    return code?.toString();
+  }
 
   @override
   Future<ApkStatus> queryStatus() async {
@@ -183,24 +203,26 @@ class HuaweiClient extends MarketClient {
       data: File(apk.filePath).openRead(),
       options: Options(headers: putHeaders),
     );
-    // 3. 绑定软件包(fileType=5)
-    await dio.post<Map<String, dynamic>>(
-      '$_domain/publish/v2/app-file-info',
-      queryParameters: {'appId': _appId},
-      options: Options(headers: await _headers()),
-      data: {
-        'lang': 'zh-CN',
-        'fileType': 5,
-        'files': [
-          {
-            'fileName': apk.fileName,
-            'size': apk.size,
-            'obfuscated': false,
-            'objectId': objectId,
-          },
-        ],
-      },
+    // 3. 更新应用文件信息:绑定软件包(fileType=5, PUT, fileDestUrl 填 objectId)
+    final bindHeaders = await _headers();
+    final bindResp = await _with403Hint(
+      () => dio.put<Map<String, dynamic>>(
+        '$_domain/publish/v2/app-file-info',
+        queryParameters: {'appId': _appId, 'releaseType': 1},
+        options: Options(headers: bindHeaders),
+        data: {
+          'fileType': 5,
+          'files': [
+            {'fileName': apk.fileName, 'fileDestUrl': objectId},
+          ],
+        },
+      ),
     );
+    final bindCode = _retCode(bindResp.data);
+    if (bindCode != null && bindCode != '0') {
+      final msg = _ret(bindResp.data)['msg'] ?? '';
+      return UploadResult.failed('绑定软件包失败($bindCode): $msg');
+    }
     return UploadResult(ok: true, refId: objectId);
   }
 
@@ -209,27 +231,43 @@ class HuaweiClient extends MarketClient {
     String? updateDesc,
     UploadResult? upload,
   }) async {
-    // 更新语言描述(更新说明)
+    // 更新应用语言信息(PUT 单语言对象,newFeatures 为新版本简介)
     if (updateDesc != null && updateDesc.trim().isNotEmpty) {
-      await dio.post<Map<String, dynamic>>(
-        '$_domain/publish/v2/app-language-info',
-        queryParameters: {'appId': _appId},
-        options: Options(headers: await _headers()),
-        data: {
-          'defaultLanguage': 'zh-CN',
-          'languages': [
-            {'lang': 'zh-CN', 'description': updateDesc},
-          ],
-        },
+      final langHeaders = await _headers();
+      final langResp = await _with403Hint(
+        () => dio.put<Map<String, dynamic>>(
+          '$_domain/publish/v2/app-language-info',
+          queryParameters: {'appId': _appId, 'releaseType': 1},
+          options: Options(headers: langHeaders),
+          data: {'lang': 'zh-CN', 'newFeatures': updateDesc.trim()},
+        ),
       );
+      final langCode = _retCode(langResp.data);
+      if (langCode != null && langCode != '0') {
+        final msg = _ret(langResp.data)['msg'] ?? '';
+        return SubmitResult.failed('更新版本说明失败($langCode): $msg');
+      }
     }
-    final resp = await dio.post<Map<String, dynamic>>(
-      '$_domain/publish/v2/app-submit',
-      queryParameters: {'appid': _appId},
-      options: Options(headers: await _headers()),
-    );
-    final code = (resp.data?['ret'] as Map?)?['code'] ?? resp.data?['code'];
-    if (code == 0 || code == null) return SubmitResult(ok: true);
-    return SubmitResult.failed('提交失败: ${resp.data}');
+    // 提交发布:传包后华为需异步解析/安全检测,204144735 表示仍在检测中,稍后重试
+    const maxAttempts = 9;
+    final submitHeaders = await _headers();
+    for (var attempt = 1;; attempt++) {
+      final resp = await _with403Hint(
+        () => dio.post<Map<String, dynamic>>(
+          '$_domain/publish/v2/app-submit',
+          queryParameters: {'appid': _appId},
+          options: Options(headers: submitHeaders),
+        ),
+      );
+      final code = _retCode(resp.data);
+      if (code == null || code == '0') return SubmitResult(ok: true);
+      if (code == '204144735' && attempt < maxAttempts) {
+        await Future<void>.delayed(const Duration(seconds: 15));
+        continue;
+      }
+      final msg = _ret(resp.data)['msg'] ?? '';
+      final hint = code == '204144735' ? '(文件安全检测中,请稍后重试)' : '';
+      return SubmitResult.failed('提交失败$hint($code): $msg');
+    }
   }
 }

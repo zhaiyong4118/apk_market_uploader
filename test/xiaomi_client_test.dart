@@ -88,6 +88,27 @@ void main() {
     expect(fields['SIG'], isNotEmpty);
   });
 
+  test('小米查询 updateVersion=false 时映射为审核中', () async {
+    final adapter = _Adapter({
+      'result': 0,
+      'message': '查询成功',
+      'updateVersion': false,
+      'updateInfo': false,
+      'packageInfo': {
+        'appName': '示例应用',
+        'packageName': 'com.example.app',
+        'versionName': '1.2.0',
+        'versionCode': 120,
+      },
+    });
+    final s = await _client(adapter, pubPem).queryStatus();
+
+    expect(s.ok, isTrue);
+    expect(s.status, ReviewStatus.reviewing);
+    expect(s.versionName, '1.2.0');
+    expect(s.versionCode, 120);
+  });
+
   test('小米查询无 packageInfo 时视为未上架', () async {
     final adapter = _Adapter({'result': 0, 'create': true, 'message': '查询成功'});
     final s = await _client(adapter, pubPem).queryStatus();

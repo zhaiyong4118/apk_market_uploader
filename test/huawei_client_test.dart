@@ -119,7 +119,7 @@ void main() {
 
     expect(res.ok, isTrue);
     expect(res.refId, 'CN/xxx.apk');
-    final put = adapter.requests.firstWhere((r) => r.method == 'PUT');
+    final put = adapter.requests.firstWhere((r) => r.method == 'PUT' && !r.uri.path.contains('/publish/'));
     expect(put.uri.toString(), 'https://obs.example.com/CN/xxx.apk');
     String? h(String name) => put.headers.entries
         .where((e) => e.key.toLowerCase() == name)
@@ -131,6 +131,72 @@ void main() {
     expect(h('content-length'), '16');
     expect(h('content-type'), 'application/octet-stream');
     expect(put.headers.keys.any((k) => k.toLowerCase() == 'host'), isFalse);
+
+    // 绑定软件包:PUT app-file-info,fileDestUrl 为上传返回的 objectId
+    final bind = adapter.requests.firstWhere((r) => r.uri.path.endsWith('/publish/v2/app-file-info'));
+    expect(bind.method, 'PUT');
+    expect(bind.queryParameters['appId'], '123');
+    final bindData = bind.data as Map<String, dynamic>;
+    expect(bindData['fileType'], 5);
+    final files = bindData['files'] as List;
+    expect(files.single, {'fileName': 'app.apk', 'fileDestUrl': 'CN/xxx.apk'});
+  });
+
+  test('华为绑定软件包业务错误(字符串 ret)返回失败', () async {
+    final tmp = File('${Directory.systemTemp.path}/huawei_upload_bind_err_test.apk')
+      ..writeAsBytesSync(List.filled(8, 1));
+    addTearDown(() {
+      if (tmp.existsSync()) tmp.deleteSync();
+    });
+    final adapter = _UploadAdapter(
+      appFileInfoBody: const {
+        'ret': '{"code": 204144001, "msg": "invalid apk"}',
+      },
+    );
+    final client = HuaweiClient(
+      MarketCredential(type: MarketType.huawei, fields: {
+        'clientId': 'cid',
+        'clientSecret': 'secret',
+        'appId': '123',
+      }),
+      packageName: 'com.example.app',
+      dio: Dio()..httpClientAdapter = adapter,
+    );
+
+    final res = await client.uploadApk(ApkInfo(
+      filePath: tmp.path,
+      fileName: 'app.apk',
+      size: 8,
+      sha256: 'sha',
+    ));
+
+    expect(res.ok, isFalse);
+    expect(res.error, contains('204144001'));
+    expect(res.error, contains('invalid apk'));
+  });
+
+  test('华为提审先 PUT 语言信息(newFeatures)再 POST app-submit', () async {
+    final adapter = _UploadAdapter();
+    final client = HuaweiClient(
+      MarketCredential(type: MarketType.huawei, fields: {
+        'clientId': 'cid',
+        'clientSecret': 'secret',
+        'appId': '123',
+      }),
+      packageName: 'com.example.app',
+      dio: Dio()..httpClientAdapter = adapter,
+    );
+
+    final res = await client.submitReview(updateDesc: ' 修复已知问题 ');
+
+    expect(res.ok, isTrue);
+    final lang = adapter.requests.firstWhere((r) => r.uri.path.endsWith('/publish/v2/app-language-info'));
+    expect(lang.method, 'PUT');
+    expect(lang.queryParameters['appId'], '123');
+    expect(lang.data, {'lang': 'zh-CN', 'newFeatures': '修复已知问题'});
+    final submit = adapter.requests.firstWhere((r) => r.uri.path.endsWith('/publish/v2/app-submit'));
+    expect(submit.method, 'POST');
+    expect(submit.queryParameters['appid'], '123');
   });
 
   test('华为上传地址接口业务错误返回可读信息', () async {
@@ -168,7 +234,7 @@ void main() {
 }
 
 class _UploadAdapter implements HttpClientAdapter {
-  _UploadAdapter({Map<String, dynamic>? uploadUrlBody})
+  _UploadAdapter({Map<String, dynamic>? uploadUrlBody, this.appFileInfoBody})
       : _uploadUrlBody = uploadUrlBody ??
             {
               'ret': {'code': 0, 'msg': 'success'},
@@ -188,7 +254,16 @@ class _UploadAdapter implements HttpClientAdapter {
             };
 
   final Map<String, dynamic> _uploadUrlBody;
+  final Map<String, dynamic>? appFileInfoBody;
   final List<RequestOptions> requests = [];
+
+  ResponseBody _json(Map<String, dynamic> body) => ResponseBody.fromString(
+        jsonEncode(body),
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
 
   @override
   Future<ResponseBody> fetch(
@@ -202,6 +277,16 @@ class _UploadAdapter implements HttpClientAdapter {
     }
     final uri = options.uri.toString();
     if (options.method == 'PUT') {
+      if (uri.contains('/publish/v2/app-file-info')) {
+        return _json(appFileInfoBody ?? const {
+          'ret': {'code': 0, 'msg': 'success'},
+        });
+      }
+      if (uri.contains('/publish/v2/app-language-info')) {
+        return _json(const {
+          'ret': {'code': 0, 'msg': 'success'},
+        });
+      }
       return ResponseBody.fromString('', 200);
     }
     final Map<String, dynamic> body;
@@ -214,13 +299,7 @@ class _UploadAdapter implements HttpClientAdapter {
         'ret': {'code': 0, 'msg': 'success'},
       };
     }
-    return ResponseBody.fromString(
-      jsonEncode(body),
-      200,
-      headers: {
-        Headers.contentTypeHeader: [Headers.jsonContentType],
-      },
-    );
+    return _json(body);
   }
 
   @override

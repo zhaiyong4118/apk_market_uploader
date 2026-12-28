@@ -201,6 +201,35 @@ void main() {
     expect(find.text('后台'), findsOneWidget);
   });
 
+  testWidgets('无 API 市场卡片展示后台说明并隐藏刷新按钮', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+            body: SizedBox(
+              width: 300,
+              height: 176,
+              child: MarketStatusCard(
+                market: MarketType.tencent,
+                status: null,
+                credential: const MarketCredential(type: MarketType.tencent),
+                packageName: 'com.bjtxts.skyward',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('腾讯应用宝'), findsOneWidget);
+    expect(find.text('仅支持后台'), findsOneWidget);
+    expect(find.textContaining('暂未开放 API'), findsOneWidget);
+    expect(find.text('配置'), findsOneWidget);
+    expect(find.text('后台'), findsOneWidget);
+    expect(find.byTooltip('刷新该市场'), findsNothing);
+  });
+
   testWidgets('各市场时间展示统一为 yyyy-MM-dd HH:mm:ss', (tester) async {
     Future<void> pump(String time) => tester.pumpWidget(
           ProviderScope(

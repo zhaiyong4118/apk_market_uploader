@@ -115,4 +115,20 @@ void main() {
 
     expect(find.textContaining('请填写邮箱'), findsOneWidget);
   });
+
+  testWidgets('应用宝配置弹窗不给配置项，仅展示说明与后台入口', (tester) async {
+    await tester.pumpWidget(_host(MarketType.tencent));
+
+    await tester.tap(find.text('打开配置'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('腾讯应用宝'), findsOneWidget);
+    expect(find.text('暂未开放 API · 仅支持后台手动发布'), findsOneWidget);
+    expect(find.textContaining('暂未开放上传与状态查询 API'), findsOneWidget);
+    expect(find.byType(TextFormField), findsNothing);
+    expect(find.text('保存'), findsNothing);
+    expect(find.text('取消'), findsNothing);
+    expect(find.text('打开后台'), findsOneWidget);
+    expect(find.text('关闭'), findsOneWidget);
+  });
 }

@@ -70,7 +70,7 @@ class AppState {
     if (profile == null) return const {};
     return {
       for (final m in profile.configuredMarkets)
-        if (kApkMarkets.contains(m) && (!uploadOnly || m.info.supportsUploadOnly)) m,
+        if (kApkMarkets.contains(m) && m.info.supportsApi && (!uploadOnly || m.info.supportsUploadOnly)) m,
     };
   }
 

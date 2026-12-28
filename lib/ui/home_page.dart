@@ -51,7 +51,7 @@ class _MainPaneState extends State<_MainPane> {
   Widget build(BuildContext context) {
     final profile = widget.profile;
     final configured = profile.configuredMarkets.length;
-    final incomplete = kAllMarkets.where((m) => profile.credential(m).isIncomplete).length;
+    final incomplete = kAllMarkets.where((m) => m.info.supportsApi && profile.credential(m).isIncomplete).length;
     return DefaultTabController(
       length: _PublishTarget.values.length,
       child: Column(
@@ -377,7 +377,7 @@ class _ProfileSwitcher extends ConsumerWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    '$configured / ${kAllMarkets.length} 个市场已配置',
+                    '$configured / ${kAllMarkets.where((m) => m.info.supportsApi).length} 个市场已配置',
                     style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
                   ),
                   if (incomplete > 0) ...[
@@ -561,7 +561,7 @@ class _EmptyState extends ConsumerWidget {
               ),
               SizedBox(width: 8),
               Text(
-                '华米OV荣耀 · 一键分发',
+                '华米OV荣耀一键分发 · 应用宝后台直达',
                 style: TextStyle(fontSize: 11.5, color: AppColors.textTertiary),
               ),
             ],

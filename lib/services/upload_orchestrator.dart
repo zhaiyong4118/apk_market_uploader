@@ -25,6 +25,9 @@ class UploadOrchestrator {
     if (markets.any((m) => !kApkMarkets.contains(m))) {
       throw ArgumentError('Google Play 必须使用独立 AAB 发布流程');
     }
+    if (markets.any((m) => !m.info.supportsApi)) {
+      throw ArgumentError('所选市场暂未开放 API，仅支持前往后台手动上传');
+    }
     if (!apk.filePath.toLowerCase().endsWith('.apk')) {
       throw ArgumentError('国内市场仅支持 APK 文件');
     }

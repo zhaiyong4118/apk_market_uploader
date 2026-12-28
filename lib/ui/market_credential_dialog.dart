@@ -143,6 +143,7 @@ class _MarketCredentialDialogState extends ConsumerState<_MarketCredentialDialog
   @override
   Widget build(BuildContext context) {
     final info = _m.info;
+    if (!info.supportsApi) return _noticeDialog(context, info);
     final brand = marketColor(_m);
     final cred = _credentialOf();
     final configured = cred.isConfigured;
@@ -262,6 +263,98 @@ class _MarketCredentialDialogState extends ConsumerState<_MarketCredentialDialog
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  /// 无 API 市场的说明弹窗:不提供配置项，仅展示说明与后台入口。
+  Widget _noticeDialog(BuildContext context, MarketInfo info) {
+    final brand = marketColor(_m);
+    return Dialog(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 480),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 18, 12, 14),
+              child: Row(
+                children: [
+                  MarketBadge(_m, size: 30),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          info.displayName,
+                          style: const TextStyle(
+                            fontSize: 15.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        const Text(
+                          '暂未开放 API · 仅支持后台手动发布',
+                          style: TextStyle(fontSize: 11.5, color: AppColors.textTertiary),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton(
+                    tooltip: '关闭',
+                    icon: const Icon(Icons.close, size: 18),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(22, 18, 22, 18),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: brand.withValues(alpha: 0.05),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: brand.withValues(alpha: 0.25)),
+                  ),
+                  child: Text(
+                    info.apiNotice,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      height: 1.55,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 20, 14),
+              child: Row(
+                children: [
+                  TextButton.icon(
+                    onPressed: () => _openUrl(info.consoleUrlBuilder(widget.packageName)),
+                    icon: const Icon(Icons.open_in_new, size: 15),
+                    label: const Text('打开后台'),
+                  ),
+                  const Spacer(),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('关闭'),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

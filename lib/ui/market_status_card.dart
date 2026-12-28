@@ -72,10 +72,11 @@ class MarketStatusCard extends ConsumerWidget {
                   onTap: _openConsole,
                 ),
                 const SizedBox(width: 2),
-                _RefreshButton(
-                  refreshing: refreshing,
-                  onPressed: onRefresh,
-                ),
+                if (market.info.supportsApi)
+                  _RefreshButton(
+                    refreshing: refreshing,
+                    onPressed: onRefresh,
+                  ),
               ],
             ),
             const SizedBox(height: 10),
@@ -160,6 +161,16 @@ class _Body extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!market.info.supportsApi) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const StatusPill(text: '仅支持后台', color: AppColors.textTertiary),
+          const SizedBox(height: 8),
+          _Hint('${market.shortName}暂未开放 API，点击「后台」前往官方后台手动上传。'),
+        ],
+      );
+    }
     if (!configured && !incomplete) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,

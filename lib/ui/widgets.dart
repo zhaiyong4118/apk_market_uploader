@@ -14,6 +14,7 @@ Color marketColor(MarketType m) => switch (m) {
   MarketType.oppo => const Color(0xFF009B4D),
   MarketType.vivo => const Color(0xFF415FFF),
   MarketType.honor => const Color(0xFF0F62FE),
+  MarketType.tencent => const Color(0xFF12B7F5),
   MarketType.googlePlay => const Color(0xFF01875F),
 };
 
@@ -24,6 +25,7 @@ double _logoScale(MarketType m) => switch (m) {
   MarketType.oppo => 0.78,
   MarketType.vivo => 0.78,
   MarketType.honor => 0.84,
+  MarketType.tencent => 0.68,
   MarketType.googlePlay => 0.68,
 };
 
@@ -45,14 +47,17 @@ class MarketBadge extends StatelessWidget {
         color: marketColor(market),
         borderRadius: BorderRadius.circular(size * 0.3),
       ),
-      child: market == MarketType.googlePlay
-          ? Icon(Icons.play_arrow_rounded, size: logoSize, color: Colors.white)
-          : SvgPicture.asset(
-              'assets/markets/${market.storageKey}.svg',
-              width: logoSize,
-              height: logoSize,
-              fit: BoxFit.contain,
-            ),
+      child: switch (market) {
+        MarketType.googlePlay => Icon(Icons.play_arrow_rounded, size: logoSize, color: Colors.white),
+        // 应用宝暂无统一官方 Logo 资产，暂用通用应用图标占位。
+        MarketType.tencent => Icon(Icons.apps_rounded, size: logoSize, color: Colors.white),
+        _ => SvgPicture.asset(
+            'assets/markets/${market.storageKey}.svg',
+            width: logoSize,
+            height: logoSize,
+            fit: BoxFit.contain,
+          ),
+      },
     );
   }
 }

@@ -211,7 +211,9 @@ class AppController extends StateNotifier<AppState> {
     if (profile == null) return;
     final now = DateTime.now();
     _lastRefreshAllAt = now;
-    final eligible = kApkMarkets.where((m) => force || canRefreshMarket(m)).toList(growable: false);
+    final eligible = kApkMarkets
+        .where((m) => m.info.supportsApi && (force || canRefreshMarket(m)))
+        .toList(growable: false);
     state = state.copyWith(refreshingStatus: true);
     final results = <MarketType, ApkStatus>{...state.statuses};
     await Future.wait(
@@ -232,7 +234,7 @@ class AppController extends StateNotifier<AppState> {
 
   /// 刷新单个市场状态（5 秒内不可重复刷新）。
   Future<void> refreshMarketStatus(MarketType m) async {
-    if (m == MarketType.googlePlay || !canRefreshMarket(m)) return;
+    if (m == MarketType.googlePlay || !m.info.supportsApi || !canRefreshMarket(m)) return;
     final profile = state.selectedProfile;
     if (profile == null) return;
     _lastRefreshedAt[m] = DateTime.now();

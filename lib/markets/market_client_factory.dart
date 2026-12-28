@@ -23,6 +23,8 @@ MarketClient createMarketClient(
       return VivoClient(credential, packageName: packageName);
     case MarketType.honor:
       return HonorClient(credential, packageName: packageName);
+    case MarketType.tencent:
+      throw UnsupportedError('应用宝暂未开放 API，请前往后台手动上传');
     case MarketType.googlePlay:
       throw UnsupportedError('Google Play 使用独立的 AAB 发布流程');
   }

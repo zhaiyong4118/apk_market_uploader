@@ -17,7 +17,7 @@ references:
 
 ## 运行边界
 
-macOS Flutter 桌面进程直接访问五个国内市场及 Google Play API，没有自建服务端。启动时加载 SharedPreferences 并注入 Riverpod；Material 界面消费应用和发布状态，由 `AppController` 协调共享配置与国内 APK 流程，`GooglePlayController` 协调独立 AAB 流程。市场权限与审核最终由各市场决定，本地任务成功不代表审核通过或已上架。
+macOS Flutter 桌面进程直接访问五个国内市场及 Google Play API（腾讯应用宝仅作为后台入口，不接入 API），没有自建服务端。启动时加载 SharedPreferences 并注入 Riverpod；Material 界面消费应用和发布状态，由 `AppController` 协调共享配置与国内 APK 流程，`GooglePlayController` 协调独立 AAB 流程。市场权限与审核最终由各市场决定，本地任务成功不代表审核通过或已上架。
 
 ## 模块职责与依赖
 

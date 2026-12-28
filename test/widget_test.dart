@@ -79,4 +79,23 @@ void main() {
       expect(state.selectableMarkets, {MarketType.huawei});
     });
   });
+
+  group('无 API 市场(应用宝)', () {
+    test('不参与已配置判定与勾选', () {
+      expect(MarketType.tencent.info.supportsApi, isFalse);
+      final cred = MarketCredential.empty(MarketType.tencent);
+      expect(cred.isConfigured, isFalse);
+      expect(cred.isIncomplete, isFalse);
+      final p = AppProfile(
+        packageName: 'com.demo.app',
+        markets: {MarketType.tencent: cred},
+      );
+      expect(p.configuredMarkets, isEmpty);
+      final state = AppState(
+        profiles: [p],
+        selectedPackageName: 'com.demo.app',
+      );
+      expect(state.selectableMarkets, isEmpty);
+    });
+  });
 }

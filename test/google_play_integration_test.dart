@@ -452,7 +452,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byType(MarketStatusCard), findsNWidgets(5));
+    expect(find.byType(MarketStatusCard), findsNWidgets(6));
     expect(find.byType(UploadPanel), findsOneWidget);
     expect(find.byType(GooglePlayPanel), findsNothing);
     final domesticState = tester.state(find.byType(UploadPanel));

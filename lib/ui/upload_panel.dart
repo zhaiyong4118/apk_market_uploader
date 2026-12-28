@@ -331,14 +331,19 @@ class _MarketTile extends StatelessWidget {
     final configured = credential?.isConfigured == true;
     final incomplete = credential?.isIncomplete == true;
     final missing = credential?.missingRequiredLabels ?? const <String>[];
+    final apiUnsupported = !market.info.supportsApi;
     final disabledByMode = uploadOnly && !market.info.supportsUploadOnly;
-    final usable = configured && !disabledByMode;
+    final usable = configured && !disabledByMode && !apiUnsupported;
     final isSelected = selected && usable;
 
-    final VoidCallback? onTap = usable ? () => onToggle(!isSelected) : (!configured && !disabledByMode ? onConfigure : null);
+    final VoidCallback? onTap = apiUnsupported
+        ? null
+        : (usable ? () => onToggle(!isSelected) : (!configured && !disabledByMode ? onConfigure : null));
 
     final String tip;
-    if (incomplete) {
+    if (apiUnsupported) {
+      tip = '${market.displayName}暂未开放 API，请前往后台手动上传';
+    } else if (incomplete) {
       tip = '缺少 ${missing.join('、')}，补全后可选择';
     } else if (!configured) {
       tip = '未配置凭证，点击配置';

@@ -1,5 +1,5 @@
 /// 支持的安卓应用市场。
-enum MarketType { huawei, xiaomi, oppo, vivo, honor, googlePlay }
+enum MarketType { huawei, xiaomi, oppo, vivo, honor, tencent, googlePlay }
 
 /// 单个凭证字段的定义。
 class CredentialFieldSpec {
@@ -48,6 +48,8 @@ class MarketInfo {
     required this.supportsStatusQuery,
     required this.supportsUploadOnly,
     required this.consoleUrlBuilder,
+    this.supportsApi = true,
+    this.apiNotice = '',
     this.guideUrl = '',
     this.guideSteps = const [],
     this.guidePitfalls = const [],
@@ -59,6 +61,15 @@ class MarketInfo {
   /// 精简展示名(用于紧凑的市场选择项)。
   final String shortName;
   final List<CredentialFieldSpec> fields;
+
+  /// 是否已开放 API 对接。
+  ///
+  /// false 表示官方暂无可用 API,仅作为后台入口:不配置凭证、不查询状态、
+  /// 不可在发布市场勾选,保留后用于将来接入 API。
+  final bool supportsApi;
+
+  /// 无 API 市场的说明文案(展示在配置弹窗与状态卡片中)。
+  final String apiNotice;
 
   /// b: 是否支持 API 查询审核状态(小米 = false)。
   final bool supportsStatusQuery;
@@ -78,8 +89,9 @@ class MarketInfo {
   /// 配置避坑提示(展示在配置弹窗内)。
   final List<String> guidePitfalls;
 
-  /// 全部字段是否填写完整(仅校验 required 字段)。
+  /// 全部字段是否填写完整(仅校验 required 字段);无 API 市场恒为未配置。
   bool isComplete(Map<String, String> values) {
+    if (!supportsApi) return false;
     for (final f in fields) {
       if (f.required && (values[f.key]?.trim().isEmpty ?? true)) {
         return false;
@@ -253,6 +265,20 @@ final Map<MarketType, MarketInfo> kMarkets = {
       '未在平台创建应用并绑定包名时，无法上传或查询。',
     ],
   ),
+  MarketType.tencent: MarketInfo(
+    type: MarketType.tencent,
+    displayName: '腾讯应用宝',
+    shortName: '应用宝',
+    supportsApi: false,
+    supportsStatusQuery: false,
+    supportsUploadOnly: false,
+    fields: const [],
+    consoleUrlBuilder: (_) => 'https://app.open.qq.com/',
+    apiNotice:
+        '应用宝暂未开放上传与状态查询 API，本工具暂不支持自动发布该市场。'
+        '可点击「后台」在浏览器打开应用宝开发者后台，手动上传 APK 并查看审核状态；'
+        '后续官方开放 API 后再接入自动发布。',
+  ),
 };
 
 extension MarketTypeX on MarketType {
@@ -271,6 +297,7 @@ const List<MarketType> kApkMarkets = [
   MarketType.oppo,
   MarketType.vivo,
   MarketType.honor,
+  MarketType.tencent,
 ];
 
 const List<MarketType> kAllMarkets = [...kApkMarkets, MarketType.googlePlay];

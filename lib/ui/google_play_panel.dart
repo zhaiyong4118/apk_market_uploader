@@ -25,6 +25,40 @@ class _GooglePlayPanelState extends ConsumerState<GooglePlayPanel> {
   bool _dragging = false;
   bool _preparing = false;
 
+  String get _packageName => ref.read(appControllerProvider).selectedPackageName ?? '';
+
+  String _notesKey(String packageName) => 'google_play_notes_$packageName';
+
+  String _loadNotes() {
+    final pkg = _packageName;
+    if (pkg.isEmpty) return '';
+    return ref.read(prefsProvider).getString(_notesKey(pkg)) ?? '';
+  }
+
+  void _saveNotes(String value) {
+    final pkg = _packageName;
+    if (pkg.isEmpty) return;
+    final prefs = ref.read(prefsProvider);
+    if (value.isEmpty) {
+      prefs.remove(_notesKey(pkg));
+    } else {
+      prefs.setString(_notesKey(pkg), value);
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _notes.text = _loadNotes();
+    ref.listenManual<String?>(
+      appControllerProvider.select((s) => s.selectedPackageName),
+      (_, __) {
+        final text = _loadNotes();
+        if (_notes.text != text) _notes.text = text;
+      },
+    );
+  }
+
   @override
   void dispose() {
     _notes.dispose();
@@ -154,6 +188,7 @@ class _GooglePlayPanelState extends ConsumerState<GooglePlayPanel> {
               key: const ValueKey('google_play_notes'),
               controller: _notes,
               enabled: !state.busy,
+              onChanged: _saveNotes,
               minLines: 4,
               maxLines: 8,
               decoration: const InputDecoration(

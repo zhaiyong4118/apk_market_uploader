@@ -42,6 +42,8 @@ const _kLastProfile = 'last_selected_package';
 
 String _xiaomiPendingKey(String packageName) => 'xiaomi_pending_$packageName';
 
+String _updateDescKey(String packageName) => 'update_desc_$packageName';
+
 /// 刷新防抖：全局或单市场刷新后 5 秒内不允许再次刷新。
 const refreshCooldown = Duration(seconds: 5);
 
@@ -87,6 +89,7 @@ class AppController extends StateNotifier<AppState> {
       statuses: const {},
       tasks: const {},
       uploadOnly: prefs.getBool('upload_only') ?? false,
+      updateDesc: _loadUpdateDesc(selected),
       loadingProfiles: false,
     );
     if (selected != null) refreshStatuses(force: true);
@@ -101,6 +104,7 @@ class AppController extends StateNotifier<AppState> {
       tasks: const {},
       clearApk: true,
       selectedMarkets: const {},
+      updateDesc: _loadUpdateDesc(packageName),
     );
     refreshStatuses(force: true);
   }
@@ -119,6 +123,7 @@ class AppController extends StateNotifier<AppState> {
       profiles: list,
       selectedPackageName: profile.packageName,
       statuses: const {},
+      updateDesc: _loadUpdateDesc(profile.packageName),
     );
     await prefs.setString(_kLastProfile, profile.packageName);
     refreshStatuses(force: true);
@@ -149,6 +154,7 @@ class AppController extends StateNotifier<AppState> {
       tasks: const {},
       clearApk: true,
       selectedMarkets: const {},
+      updateDesc: _loadUpdateDesc(profile.packageName),
     );
     await prefs.setString(_kLastProfile, profile.packageName);
     refreshStatuses(force: true);
@@ -167,6 +173,7 @@ class AppController extends StateNotifier<AppState> {
       statuses: const {},
       tasks: const {},
       clearApk: true,
+      updateDesc: _loadUpdateDesc(nextSel),
     );
     if (nextSel != null) {
       prefs.setString(_kLastProfile, nextSel);
@@ -310,7 +317,22 @@ class AppController extends StateNotifier<AppState> {
     );
   }
 
-  void setUpdateDesc(String v) => state = state.copyWith(updateDesc: v);
+  void setUpdateDesc(String v) {
+    state = state.copyWith(updateDesc: v);
+    final pkg = state.selectedPackageName;
+    if (pkg == null) return;
+    if (v.isEmpty) {
+      prefs.remove(_updateDescKey(pkg));
+    } else {
+      prefs.setString(_updateDescKey(pkg), v);
+    }
+  }
+
+  /// 读取指定包上次填写的更新说明。
+  String _loadUpdateDesc(String? packageName) {
+    if (packageName == null) return '';
+    return prefs.getString(_updateDescKey(packageName)) ?? '';
+  }
 
   void setUploadOnly(bool v) {
     // 切到仅上传时,移除不支持的市场(小米)。

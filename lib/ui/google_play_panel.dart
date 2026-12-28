@@ -52,7 +52,7 @@ class _GooglePlayPanelState extends ConsumerState<GooglePlayPanel> {
     _notes.text = _loadNotes();
     ref.listenManual<String?>(
       appControllerProvider.select((s) => s.selectedPackageName),
-      (_, __) {
+      (_, _) {
         final text = _loadNotes();
         if (_notes.text != text) _notes.text = text;
       },

@@ -202,7 +202,7 @@ class AppController extends StateNotifier<AppState> {
     try {
       var result = await client.queryStatus();
       if (m == MarketType.xiaomi) {
-        result = _applyXiaomiPending(profile.packageName, result);
+        result = applyXiaomiPending(profile.packageName, result);
       }
       AppLogger.instance.log(
         'query',
@@ -403,10 +403,24 @@ class AppController extends StateNotifier<AppState> {
   }
 
   /// 小米审核中时用待审版本号展示；线上版本追平后清除本地记录。
-  ApkStatus _applyXiaomiPending(String packageName, ApkStatus online) {
+  ApkStatus applyXiaomiPending(String packageName, ApkStatus online) {
     if (!online.ok) return online;
-    final pending = _readXiaomiPending(packageName);
+    var pending = _readXiaomiPending(packageName);
     if (online.status == ReviewStatus.reviewing) {
+      // 审核由本工具记录之前发起(如旧版本上传)时,用当前选中 APK 的版本兜底并补记录。
+      if (pending == null) {
+        final apk = state.apk;
+        if (apk != null &&
+            apk.packageName == packageName &&
+            apk.versionCode != null &&
+            apk.versionCode! > (online.versionCode ?? 0)) {
+          _rememberXiaomiPending(packageName, apk);
+          pending = {
+            'versionName': apk.versionName,
+            'versionCode': apk.versionCode,
+          };
+        }
+      }
       if (pending == null) return online;
       final pendingName = pending['versionName']?.toString();
       final pendingCode = int.tryParse('${pending['versionCode']}');

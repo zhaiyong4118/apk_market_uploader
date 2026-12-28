@@ -35,7 +35,7 @@ class _UploadPanelState extends ConsumerState<UploadPanel> {
     _desc.text = ref.read(appControllerProvider).updateDesc;
     ref.listenManual<String?>(
       appControllerProvider.select((s) => s.selectedPackageName),
-      (_, __) {
+      (_, _) {
         final text = ref.read(appControllerProvider).updateDesc;
         if (_desc.text != text) _desc.text = text;
       },

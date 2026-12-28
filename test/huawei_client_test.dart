@@ -1,10 +1,12 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:apk_market_uploader/markets/huawei_client.dart';
+import 'package:apk_market_uploader/models/apk_info.dart';
 import 'package:apk_market_uploader/models/apk_status.dart';
 import 'package:apk_market_uploader/models/market_credential.dart';
 import 'package:apk_market_uploader/models/market_type.dart';
@@ -90,4 +92,137 @@ void main() {
       throwsA(predicate((e) => '$e'.contains('app not exist'))),
     );
   });
+
+  test('华为上传解析 urlInfo 并在 PUT 携带签名 headers 与 Content-Length', () async {
+    final tmp = File('${Directory.systemTemp.path}/huawei_upload_test.apk')
+      ..writeAsBytesSync(List.filled(16, 1));
+    addTearDown(() {
+      if (tmp.existsSync()) tmp.deleteSync();
+    });
+    final adapter = _UploadAdapter();
+    final client = HuaweiClient(
+      MarketCredential(type: MarketType.huawei, fields: {
+        'clientId': 'cid',
+        'clientSecret': 'secret',
+        'appId': '123',
+      }),
+      packageName: 'com.example.app',
+      dio: Dio()..httpClientAdapter = adapter,
+    );
+
+    final res = await client.uploadApk(ApkInfo(
+      filePath: tmp.path,
+      fileName: 'app.apk',
+      size: 16,
+      sha256: 'sha',
+    ));
+
+    expect(res.ok, isTrue);
+    expect(res.refId, 'CN/xxx.apk');
+    final put = adapter.requests.firstWhere((r) => r.method == 'PUT');
+    expect(put.uri.toString(), 'https://obs.example.com/CN/xxx.apk');
+    String? h(String name) => put.headers.entries
+        .where((e) => e.key.toLowerCase() == name)
+        .map((e) => e.value)
+        .firstOrNull
+        ?.toString();
+    expect(h('authorization'), 'AWS4-HMAC-SHA256 test');
+    expect(h('x-amz-content-sha256'), 'hash');
+    expect(h('content-length'), '16');
+    expect(h('content-type'), 'application/octet-stream');
+    expect(put.headers.keys.any((k) => k.toLowerCase() == 'host'), isFalse);
+  });
+
+  test('华为上传地址接口业务错误返回可读信息', () async {
+    final tmp = File('${Directory.systemTemp.path}/huawei_upload_err_test.apk')
+      ..writeAsBytesSync(List.filled(8, 1));
+    addTearDown(() {
+      if (tmp.existsSync()) tmp.deleteSync();
+    });
+    final adapter = _UploadAdapter(
+      uploadUrlBody: {
+        'ret': {'code': 204144654, 'msg': 'invalid param'},
+      },
+    );
+    final client = HuaweiClient(
+      MarketCredential(type: MarketType.huawei, fields: {
+        'clientId': 'cid',
+        'clientSecret': 'secret',
+        'appId': '123',
+      }),
+      packageName: 'com.example.app',
+      dio: Dio()..httpClientAdapter = adapter,
+    );
+
+    final res = await client.uploadApk(ApkInfo(
+      filePath: tmp.path,
+      fileName: 'app.apk',
+      size: 8,
+      sha256: 'sha',
+    ));
+
+    expect(res.ok, isFalse);
+    expect(res.error, contains('204144654'));
+    expect(res.error, contains('invalid param'));
+  });
+}
+
+class _UploadAdapter implements HttpClientAdapter {
+  _UploadAdapter({Map<String, dynamic>? uploadUrlBody})
+      : _uploadUrlBody = uploadUrlBody ??
+            {
+              'ret': {'code': 0, 'msg': 'success'},
+              'urlInfo': {
+                'objectId': 'CN/xxx.apk',
+                'url': 'https://obs.example.com/CN/xxx.apk',
+                'method': 'PUT',
+                'headers': {
+                  'Authorization': 'AWS4-HMAC-SHA256 test',
+                  'x-amz-content-sha256': 'hash',
+                  'x-amz-date': '20261228T112450Z',
+                  'Host': 'obs.example.com',
+                  'user-agent': 'test',
+                  'Content-Type': 'application/octet-stream',
+                },
+              },
+            };
+
+  final Map<String, dynamic> _uploadUrlBody;
+  final List<RequestOptions> requests = [];
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    requests.add(options);
+    if (requestStream != null) {
+      await requestStream.drain<void>();
+    }
+    final uri = options.uri.toString();
+    if (options.method == 'PUT') {
+      return ResponseBody.fromString('', 200);
+    }
+    final Map<String, dynamic> body;
+    if (uri.contains('/oauth2/v1/token')) {
+      body = {'access_token': 'token', 'expires_in': 3600};
+    } else if (uri.contains('/publish/v2/upload-url/for-obs')) {
+      body = _uploadUrlBody;
+    } else {
+      body = {
+        'ret': {'code': 0, 'msg': 'success'},
+      };
+    }
+    return ResponseBody.fromString(
+      jsonEncode(body),
+      200,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
 }

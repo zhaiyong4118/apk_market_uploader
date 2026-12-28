@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:apk_market_uploader/markets/xiaomi_client.dart';
+import 'package:apk_market_uploader/models/apk_info.dart';
 import 'package:apk_market_uploader/models/apk_status.dart';
 import 'package:apk_market_uploader/models/market_credential.dart';
 import 'package:apk_market_uploader/models/market_type.dart';
@@ -23,6 +24,9 @@ class _Adapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     requests.add(options);
+    if (requestStream != null) {
+      await requestStream.drain<void>();
+    }
     return ResponseBody.fromString(
       jsonEncode(body),
       200,
@@ -102,5 +106,47 @@ void main() {
 
     expect(s.ok, isFalse);
     expect(s.error, contains('包名被其他开发者占用'));
+  });
+
+  test('小米推送返回 result=0 视为成功', () async {
+    final tmp = File('${Directory.systemTemp.path}/xiaomi_push_test.apk')
+      ..writeAsBytesSync(List.filled(8, 1));
+    addTearDown(() {
+      if (tmp.existsSync()) tmp.deleteSync();
+    });
+    final adapter = _Adapter({'message': '提交应用新版本成功', 'result': 0});
+    final res = await _client(adapter, pubPem).uploadApk(
+      ApkInfo(
+        filePath: tmp.path,
+        fileName: 'app.apk',
+        size: 8,
+        md5: 'md5',
+      ),
+      updateDesc: '新增mini2设备适配',
+    );
+
+    expect(res.ok, isTrue);
+    expect(adapter.requests.single.path, endsWith('/dev/push'));
+  });
+
+  test('小米推送非 0 透出错误码与 message', () async {
+    final tmp = File('${Directory.systemTemp.path}/xiaomi_push_fail_test.apk')
+      ..writeAsBytesSync(List.filled(8, 1));
+    addTearDown(() {
+      if (tmp.existsSync()) tmp.deleteSync();
+    });
+    final adapter = _Adapter({'message': '版本号已存在', 'result': -3});
+    final res = await _client(adapter, pubPem).uploadApk(
+      ApkInfo(
+        filePath: tmp.path,
+        fileName: 'app.apk',
+        size: 8,
+        md5: 'md5',
+      ),
+    );
+
+    expect(res.ok, isFalse);
+    expect(res.error, contains('-3'));
+    expect(res.error, contains('版本号已存在'));
   });
 }

@@ -104,11 +104,19 @@ class XiaomiClient extends MarketClient {
       'apk': await MultipartFile.fromFile(apk.filePath, filename: apk.fileName),
     });
     final resp = await dio.post<Map<String, dynamic>>(_pushUrl, data: form);
-    final result = resp.data?['result']?.toString() ?? '';
-    if (result.toUpperCase() == 'SUCC') {
-      return UploadResult(ok: true, refId: result);
+    final data = resp.data ?? const {};
+    final result = data['result']?.toString() ?? '';
+    // 官方文档:/dev/push 成功返回 result=0,非 0 为失败(部分旧实现返回 SUCC)。
+    if (result == '0' || result.toUpperCase() == 'SUCC') {
+      return UploadResult(ok: true, refId: result.isEmpty ? 'SUCC' : result);
     }
-    return UploadResult.failed('小米推送失败: ${resp.data}');
+    final message = data['message']?.toString() ?? '';
+    if (message.isNotEmpty) {
+      return UploadResult.failed(
+        '小米推送失败${result.isEmpty ? '' : '($result)'}: $message',
+      );
+    }
+    return UploadResult.failed('小米推送失败: $data');
   }
 
   /// push 已完成提交,无需二次提审。

@@ -42,8 +42,8 @@ status: draft
 
 ### 2.1 关键流程摘要
 
-- **华为**:`oauth2/v1/token` 取 token → 查询 `publish/v2/app-info`;上传:`publish/v2/upload-url/for-obs`(带 appId/fileName/contentLength/sha256/releaseType=1)取 returnUrl+objectId+header → `PUT` 上传(携带返回的 header，但 Content-Type 覆盖为 application/octet-stream)→ `publish/v2/app-file-info`(fileType=5 绑定软件包);提审:有更新说明时先调 `publish/v2/app-language-info` 写 description → `publish/v2/app-submit`。未调用编译状态接口。
-- **小米**:`/dev/query`:`RequestData`(userName/packageName)+ `SIG` 表单 POST 查询线上版本;`/dev/push`:`RequestData`(userName/appInfo/synchroType=1,更新说明放 appInfo.desc)+ `apk` 附件 + `SIG`,调用即提交审核。SIG 明文超过单块上限时按密钥长度分段(1024 位 117 字节 / 2048 位 245 字节)RSA PKCS#1 v1.5 加密后拼接;`submitReview` 为空操作直接返回成功。
+- **华为**:`oauth2/v1/token` 取 token → 查询 `publish/v2/app-info`;上传:`publish/v2/upload-url/for-obs`(带 appId/fileName/contentLength/sha256/releaseType=1)取 `urlInfo.url` + `urlInfo.objectId` + `urlInfo.headers` → `PUT` 上传(携带返回的 headers，显式设置 Content-Length 并将 Content-Type 设为 application/octet-stream)→ `publish/v2/app-file-info`(fileType=5 绑定软件包);提审:有更新说明时先调 `publish/v2/app-language-info` 写 description → `publish/v2/app-submit`。未调用编译状态接口。
+- **小米**:`/dev/query`:`RequestData`(userName/packageName)+ `SIG` 表单 POST 查询线上版本;`/dev/push`:`RequestData`(userName/appInfo/synchroType=1,更新说明放 appInfo.desc)+ `apk` 附件 + `SIG`,响应 `result=0` 视为成功(非 0 为失败并透出 `message`),调用即提交审核。SIG 明文超过单块上限时按密钥长度分段(1024 位 117 字节 / 2048 位 245 字节)RSA PKCS#1 v1.5 加密后拼接;`submitReview` 为空操作直接返回成功。
 - **OPPO**:`developer/v1/token` 取 token → `resource/v1/app/info` 查询;上传:`resource/v1/upload/get-upload-url` 取 upload_url + 一次性 sign → `multipart`(type=apk/sign/file)上传得 fileUrl;提交:`resource/v1/app/upd`(先从 app/info 拷贝线上已有资料字段,再替换 version_code/apk_url/update_desc 等,表单提交并带 api_sign)。
 - **vivo**:统一网关以表单方式 POST,公共参数 method/access_key/timestamp/format/v=1.0/sign_method=hmac/target_app_key=developer,响应为纯文本需手动解码 JSON;查询 `app.query.details`;上传 `app.upload.apk.app`(multipart,`file` 不参与签名)返回 serialnumber;提交 `app.sync.update.app`(apk=流水号,fileMd5,versionCode,onlineType=1,updateDesc)。
 - **荣耀**:`iam.developer.honor.com/auth/token` 取 token → `get-app-id?pkgName=` 查 appId → `get-app-current-release` 查当前版本与审核状态 → `get-app-detail` 补充 `publishInfo.releaseTime` 与 `languageInfo`(优先 zh-CN)的 `newFeature`(失败吞掉);上传:`get-file-upload-url`(fileName/fileType=100/fileSize/fileSha256)取 objectId → `file-upload` multipart → `update-file-info` 绑定;提审:先 `get-app-detail` 后局部更新 `update-language-info` 写 newFeature(仅当填写更新说明)→ `submit-audit`(releaseType=1)。
@@ -73,7 +73,7 @@ status: draft
   - 小米「私钥」保存前去除误粘贴的换行/制表符;
   - Google Play「服务账号 JSON」保存前校验为 `service_account` 类型、含邮箱与私钥且未篡改授权地址;配置弹窗内可直接导入 JSON 文件，解析有效时展示其中的 `client_email` 及到 Play Console 邀请授权的提示;
   - 存在已填写字段但必填不全时禁止保存并提示缺失项。
-- **配置导入/导出**:单包 JSON 文件(导出写 `version: 1`,含 `profile.packageName/displayName/markets.<market>.fields`),含各市场敏感字段(明文,导出提示妥善保管);导入时忽略未知市场/未知字段，同名包已存在时询问是否覆盖。当前解码器不检查版本值，具体接受边界见 [apk-market-storage](lib/storage/SPEC.md)。
+- **配置导入/导出**:单包 JSON 文件(导出写 `version: 1`,含 `profile.packageName/displayName/markets.<market>.fields`),含各市场敏感字段(明文,导出提示妥善保管);导入时忽略未知市场/未知字段，同名包已存在时询问是否覆盖。导出保存窗口默认定位上次导出目录，写入后回读校验内容，校验不一致时报错而非提示成功。当前解码器不检查版本值，具体接受边界见 [apk-market-storage](lib/storage/SPEC.md)。
 - **安全说明**:敏感字段当前落在本机沙盒 support 目录的独立文件(`market_credentials.json`),与明文 `app_profiles.json` 分离存放,但**未加密**。原因:内部工具未做正式开发者签名,macOS App Sandbox 下 Keychain 直接报 -34018;`pubspec.yaml` 中保留了 `flutter_secure_storage` 依赖,后续正式签名后可切回 Keychain。
 
 ### b. 读取展示(分市场最新状态)
@@ -110,7 +110,7 @@ status: draft
 - 敏感信息脱敏:键名包含 secret/password/privatekey/token/mobile/phone/email/username 或等于 sign/sig/signature/test_desc/remark 时值替换为 `***`;字符串内容中的手机号、邮箱正则遮蔽;序列化载荷超过 8000 字符截断(不是整条日志长度上限)。当前不匹配 `api_sign`，也不递归解析字段内部嵌套的 JSON 字符串，不能视为完整的敏感信息过滤。
 - 操作日志:国内市场查询结果(`query` 标签)、上传开始与各市场状态变化(`upload` 标签)。Google Play 仅记录轨道、模式、versionCode 及安全结果摘要（`google-play` 标签），不记录 SDK HTTP 载荷、服务账号 JSON、私钥、token 或认证断言。
 - 文件按日期分文件:Application Support 下 `logs/yyyy-MM-dd.log`,写入失败静默(不影响主流程)。
-- 标题栏「日志」按钮可将全部日志打包为 zip 导出(文件选择保存,默认名 `apk_market_uploader_logs_yyyyMMdd_HHmmss.zip`),无日志时提示"暂无日志"。
+- 标题栏「日志」按钮可将全部日志打包为 zip 导出(文件选择保存,默认名 `apk_market_uploader_logs_yyyyMMdd_HHmmss.zip`,保存窗口默认定位上次日志导出目录并回读校验写入结果),无日志时提示"暂无日志"。
 
 ---
 
@@ -169,7 +169,7 @@ SubmitResult { ok, error }
 
 - **配置(非敏感)**:`path_provider` 定位 macOS Application Support 目录,存 JSON(`app_profiles.json`),记录包名列表、应用名与各市场非敏感字段。
 - **敏感凭证**:独立文件 `market_credentials.json`(同在 Application Support 目录,按包名/市场组织),首次加载时与明文字段合并;**当前为明文存储,未走 Keychain**(原因见 §3.a 安全说明)。配置文件导入/导出为单独的单包 JSON,格式见 §3.a。
-- **轻量首选项**:`shared_preferences` 存 `last_selected_package`、国内市场 `upload_only`、`last_apk_dir`、Google Play 独立的 `last_aab_dir`；不持久化文件、更新说明或 Google Play 上传模式。
+- **轻量首选项**:`shared_preferences` 存 `last_selected_package`、国内市场 `upload_only`、`last_apk_dir`、Google Play 独立的 `last_aab_dir`、导出目录 `last_export_dir` 与 `last_log_export_dir`；不持久化文件、更新说明或 Google Play 上传模式。
 - **运行日志**:`Application Support/logs/yyyy-MM-dd.log`。
 
 ---

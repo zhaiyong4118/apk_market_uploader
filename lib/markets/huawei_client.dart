@@ -138,32 +138,50 @@ class HuaweiClient extends MarketClient {
   @override
   Future<UploadResult> uploadApk(ApkInfo apk, {String? updateDesc}) async {
     final sha256 = apk.sha256 ?? await sha256File(apk.filePath);
-    // 1. 获取上传地址
-    final urlResp = await dio.get<Map<String, dynamic>>(
-      '$_domain/publish/v2/upload-url/for-obs',
-      queryParameters: {
-        'appId': _appId,
-        'fileName': apk.fileName,
-        'contentLength': apk.size,
-        'sha256': sha256,
-        'releaseType': 1,
-      },
-      options: Options(headers: await _headers()),
+    // 1. 获取上传地址(实际响应结构为 urlInfo: {url, objectId, method, headers})
+    final headers = await _headers();
+    final urlResp = await _with403Hint(
+      () => dio.get<Map<String, dynamic>>(
+        '$_domain/publish/v2/upload-url/for-obs',
+        queryParameters: {
+          'appId': _appId,
+          'fileName': apk.fileName,
+          'contentLength': apk.size,
+          'sha256': sha256,
+          'releaseType': 1,
+        },
+        options: Options(headers: headers),
+      ),
     );
     final data = urlResp.data ?? const {};
-    final uploadUrl = data['returnUrl']?.toString();
-    final objectId = data['objectId']?.toString();
-    final header = (data['header'] as Map?)?.cast<String, dynamic>() ?? {};
-    if (uploadUrl == null || objectId == null) {
+    final ret = data['ret'];
+    if (ret is Map && ret['code'] != 0) {
+      return UploadResult.failed(
+        '获取上传地址失败(${ret['code']}): ${ret['msg'] ?? ''}',
+      );
+    }
+    final urlInfo = (data['urlInfo'] as Map?)?.cast<String, dynamic>() ?? const {};
+    final uploadUrl = urlInfo['url']?.toString();
+    final objectId = urlInfo['objectId']?.toString();
+    final rawHeaders = urlInfo['headers'];
+    final header = rawHeaders is Map
+        ? rawHeaders.map((k, v) => MapEntry('$k', '$v'))
+        : const <String, String>{};
+    if (uploadUrl == null || uploadUrl.isEmpty || objectId == null || objectId.isEmpty) {
       return UploadResult.failed('获取上传地址失败: $data');
     }
-    // 2. PUT 上传(原样带回返回的 header)
+    // 2. PUT 上传(携带返回的 headers;Content-Length 参与签名,流式上传需显式指定)
+    final putHeaders = <String, dynamic>{
+      for (final e in header.entries)
+        if (e.key.toLowerCase() != 'host' && e.key.toLowerCase() != 'content-length')
+          e.key: e.value,
+      Headers.contentLengthHeader: '${apk.size}',
+      Headers.contentTypeHeader: 'application/octet-stream',
+    };
     await dio.put<void>(
       uploadUrl,
       data: File(apk.filePath).openRead(),
-      options: Options(
-        headers: {...header, 'Content-Type': 'application/octet-stream'},
-      ),
+      options: Options(headers: putHeaders),
     );
     // 3. 绑定软件包(fileType=5)
     await dio.post<Map<String, dynamic>>(

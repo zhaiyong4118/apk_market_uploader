@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -6,7 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/app_profile.dart';
 import '../providers/app_controller.dart';
+import '../services/app_logger.dart';
 import '../storage/profile_transfer.dart';
+import 'export_file.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -66,9 +69,11 @@ Future<void> exportProfileToFile(
   AppProfile profile,
 ) async {
   final messenger = ScaffoldMessenger.of(context);
+  final prefs = ref.read(prefsProvider);
   final json = ref
       .read(appControllerProvider.notifier)
       .exportProfileJson(profile.packageName);
+  final bytes = utf8.encode(json);
   final safeName = profile.packageName.replaceAll(RegExp(r'[^\w.]'), '_');
 
   String? path;
@@ -76,10 +81,12 @@ Future<void> exportProfileToFile(
     path = await FilePicker.platform.saveFile(
       dialogTitle: '导出配置',
       fileName: '$safeName.json',
+      initialDirectory: prefs.getString(kLastProfileExportDir),
       type: FileType.custom,
       allowedExtensions: const ['json'],
     );
   } catch (e) {
+    AppLogger.instance.log('export', '配置导出打开保存窗口失败: $e');
     _snack(messenger, '打开保存窗口失败: $e', error: true);
     return;
   }
@@ -87,9 +94,16 @@ Future<void> exportProfileToFile(
   if (!path.toLowerCase().endsWith('.json')) path = '$path.json';
 
   try {
-    await File(path).writeAsString(json);
+    await writeExportFile(
+      path: path,
+      bytes: bytes,
+      prefs: prefs,
+      dirKey: kLastProfileExportDir,
+      label: '配置 ${profile.packageName} 已导出',
+    );
     _snack(messenger, '已导出到 $path（含各市场敏感凭证，请妥善保管）');
   } catch (e) {
+    AppLogger.instance.log('export', '配置 ${profile.packageName} 导出写入失败: $path ($e)');
     _snack(messenger, '写入文件失败: $e', error: true);
   }
 }

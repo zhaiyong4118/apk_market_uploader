@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../models/apk_info.dart';
 import '../models/market_type.dart';
+import '../models/upload_task.dart';
 import 'theme.dart';
 
 /// 市场品牌色。
@@ -607,5 +609,168 @@ class _InfoBanner extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// 上传进度行:展示市场、状态与结果文案;点击结果可查看完整内容并一键复制。
+class UploadTaskRow extends StatelessWidget {
+  const UploadTaskRow({super.key, required this.task});
+
+  final UploadTask task;
+
+  @override
+  Widget build(BuildContext context) {
+    final failed = task.state == UploadState.failed;
+    final running =
+        task.state == UploadState.uploading || task.state == UploadState.submitting;
+    final msg = task.message ?? task.state.label;
+    final text = Text(
+      msg,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: 12,
+        color: failed ? AppColors.danger : AppColors.textSecondary,
+      ),
+    );
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      decoration: BoxDecoration(
+        color: AppColors.surfaceMuted,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          MarketBadge(task.market, size: 24),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 96,
+            child: Text(
+              task.market.displayName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+                color: AppColors.textPrimary,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          UploadStateIcon(state: task.state),
+          const SizedBox(width: 6),
+          Expanded(
+            child: running
+                ? Tooltip(message: msg, child: text)
+                : Tooltip(
+                    message: msg,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(4),
+                      onTap: () => _showResultDialog(context, msg),
+                      child: Row(
+                        children: [
+                          Expanded(child: text),
+                          const SizedBox(width: 6),
+                          const Icon(
+                            Icons.copy,
+                            size: 13,
+                            color: AppColors.textTertiary,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+          ),
+          if (running) ...[
+            const SizedBox(width: 10),
+            SizedBox(
+              width: 76,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(3),
+                child: LinearProgressIndicator(
+                  value: task.progress,
+                  minHeight: 4,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showResultDialog(BuildContext context, String msg) {
+    return showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('${task.market.displayName} 上传结果'),
+        content: SizedBox(
+          width: 560,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 360),
+            child: SingleChildScrollView(
+              child: SelectableText(
+                msg,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  height: 1.55,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton.icon(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: msg));
+              if (!ctx.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('已复制'),
+                  duration: Duration(seconds: 2),
+                ),
+              );
+            },
+            icon: const Icon(Icons.copy, size: 16),
+            label: const Text('一键复制'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('关闭'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class UploadStateIcon extends StatelessWidget {
+  const UploadStateIcon({super.key, required this.state});
+
+  final UploadState state;
+
+  @override
+  Widget build(BuildContext context) {
+    return switch (state) {
+      UploadState.success =>
+        const Icon(Icons.check_circle, size: 16, color: AppColors.success),
+      UploadState.failed =>
+        const Icon(Icons.error, size: 16, color: AppColors.danger),
+      UploadState.idle => const Icon(
+          Icons.radio_button_unchecked,
+          size: 16,
+          color: AppColors.textTertiary,
+        ),
+      UploadState.uploaded =>
+        const Icon(Icons.check_circle_outline, size: 16, color: AppColors.primary),
+      UploadState.uploading || UploadState.submitting => const SizedBox(
+          width: 14,
+          height: 14,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+    };
   }
 }

@@ -8,7 +8,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/app_profile.dart';
 import '../models/market_credential.dart';
 import '../models/market_type.dart';
-import '../models/upload_task.dart';
 import '../providers/app_controller.dart';
 import 'market_credential_dialog.dart';
 import 'theme.dart';
@@ -219,7 +218,7 @@ class _UploadPanelState extends ConsumerState<UploadPanel> {
                 ),
               ),
               const SizedBox(height: 8),
-              for (final t in state.tasks.values) _TaskRow(task: t),
+              for (final t in state.tasks.values) UploadTaskRow(task: t),
             ],
           ],
         ),
@@ -416,95 +415,5 @@ class _CheckMark extends StatelessWidget {
       ),
       child: selected ? const Icon(Icons.check, size: 11, color: Colors.white) : null,
     );
-  }
-}
-
-class _TaskRow extends StatelessWidget {
-  const _TaskRow({required this.task});
-  final UploadTask task;
-
-  @override
-  Widget build(BuildContext context) {
-    final failed = task.state == UploadState.failed;
-    final running = task.state == UploadState.uploading || task.state == UploadState.submitting;
-    final msg = task.message ?? task.state.label;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceMuted,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Row(
-        children: [
-          MarketBadge(task.market, size: 24),
-          const SizedBox(width: 8),
-          SizedBox(
-            width: 96,
-            child: Text(
-              task.market.displayName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w500,
-                color: AppColors.textPrimary,
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          _StateIcon(state: task.state),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Tooltip(
-              message: msg,
-              child: Text(
-                msg,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: failed ? AppColors.danger : AppColors.textSecondary,
-                ),
-              ),
-            ),
-          ),
-          if (running) ...[
-            const SizedBox(width: 10),
-            SizedBox(
-              width: 76,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(3),
-                child: LinearProgressIndicator(
-                  value: task.progress,
-                  minHeight: 4,
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _StateIcon extends StatelessWidget {
-  const _StateIcon({required this.state});
-  final UploadState state;
-
-  @override
-  Widget build(BuildContext context) {
-    return switch (state) {
-      UploadState.success => const Icon(Icons.check_circle, size: 16, color: AppColors.success),
-      UploadState.failed => const Icon(Icons.error, size: 16, color: AppColors.danger),
-      UploadState.idle => const Icon(Icons.radio_button_unchecked, size: 16, color: AppColors.textTertiary),
-      UploadState.uploaded => const Icon(Icons.check_circle_outline, size: 16, color: AppColors.primary),
-      UploadState.uploading || UploadState.submitting => const SizedBox(
-        width: 14,
-        height: 14,
-        child: CircularProgressIndicator(strokeWidth: 2),
-      ),
-    };
   }
 }

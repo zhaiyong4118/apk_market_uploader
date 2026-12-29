@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -7,7 +5,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../app_state.dart';
 import '../markets/market_client_factory.dart';
 import '../models/app_profile.dart';
-import '../models/apk_info.dart';
 import '../models/apk_status.dart';
 import '../models/market_credential.dart';
 import '../models/market_type.dart';
@@ -39,8 +36,6 @@ final appControllerProvider = StateNotifierProvider<AppController, AppState>((re
 });
 
 const _kLastProfile = 'last_selected_package';
-
-String _xiaomiPendingKey(String packageName) => 'xiaomi_pending_$packageName';
 
 String _updateDescKey(String packageName) => 'update_desc_$packageName';
 
@@ -79,6 +74,7 @@ class AppController extends StateNotifier<AppState> {
   }
 
   Future<void> load() async {
+    _clearLegacyXiaomiPending();
     state = state.copyWith(loadingProfiles: true);
     final profiles = await _repo.loadAll();
     final lastPkg = prefs.getString(_kLastProfile);
@@ -200,10 +196,7 @@ class AppController extends StateNotifier<AppState> {
       return ApkStatus.notSupported(m);
     }
     try {
-      var result = await client.queryStatus();
-      if (m == MarketType.xiaomi) {
-        result = applyXiaomiPending(profile.packageName, result);
-      }
+      final result = await client.queryStatus();
       AppLogger.instance.log(
         'query',
         '${m.displayName} ok=${result.ok} status=${result.status?.name} '
@@ -368,9 +361,6 @@ class AppController extends StateNotifier<AppState> {
           state = state.copyWith(
             tasks: {...state.tasks, task.market: task},
           );
-          if (task.market == MarketType.xiaomi && task.state == UploadState.success) {
-            _rememberXiaomiPending(profile.packageName, apk);
-          }
         },
       );
     } finally {
@@ -382,66 +372,12 @@ class AppController extends StateNotifier<AppState> {
 
   void setPlayUploading(bool value) => state = state.copyWith(playUploading: value);
 
-  /// 记录本地上传成功的小米待审版本(/dev/query 不返回审核中版本号)。
-  void _rememberXiaomiPending(String packageName, ApkInfo apk) {
-    final data = jsonEncode({
-      'versionName': apk.versionName,
-      'versionCode': apk.versionCode,
-    });
-    prefs.setString(_xiaomiPendingKey(packageName), data);
-  }
-
-  Map<String, dynamic>? _readXiaomiPending(String packageName) {
-    final raw = prefs.getString(_xiaomiPendingKey(packageName));
-    if (raw == null || raw.isEmpty) return null;
-    try {
-      final decoded = jsonDecode(raw);
-      return decoded is Map ? decoded.cast<String, dynamic>() : null;
-    } catch (_) {
-      return null;
+  /// 旧版本曾按包名持久化小米待审版本(xiaomi_pending_*),已废弃,启动时清理。
+  void _clearLegacyXiaomiPending() {
+    final keys = prefs.getKeys().where((k) => k.startsWith('xiaomi_pending_')).toList();
+    for (final key in keys) {
+      prefs.remove(key);
     }
-  }
-
-  /// 小米审核中时用待审版本号展示；线上版本追平后清除本地记录。
-  ApkStatus applyXiaomiPending(String packageName, ApkStatus online) {
-    if (!online.ok) return online;
-    var pending = _readXiaomiPending(packageName);
-    if (online.status == ReviewStatus.reviewing) {
-      // 审核由本工具记录之前发起(如旧版本上传)时,用当前选中 APK 的版本兜底并补记录。
-      if (pending == null) {
-        final apk = state.apk;
-        if (apk != null &&
-            apk.packageName == packageName &&
-            apk.versionCode != null &&
-            apk.versionCode! > (online.versionCode ?? 0)) {
-          _rememberXiaomiPending(packageName, apk);
-          pending = {
-            'versionName': apk.versionName,
-            'versionCode': apk.versionCode,
-          };
-        }
-      }
-      if (pending == null) return online;
-      final pendingName = pending['versionName']?.toString();
-      final pendingCode = int.tryParse('${pending['versionCode']}');
-      return ApkStatus(
-        market: online.market,
-        ok: true,
-        status: ReviewStatus.reviewing,
-        versionName: pendingName ?? online.versionName,
-        versionCode: pendingCode ?? online.versionCode,
-        updatedAt: online.updatedAt,
-        auditOpinion: online.auditOpinion,
-        updateDesc: online.updateDesc,
-      );
-    }
-    if (online.status == ReviewStatus.published && pending != null) {
-      final pendingCode = int.tryParse('${pending['versionCode']}');
-      if (pendingCode == null || (online.versionCode != null && online.versionCode! >= pendingCode)) {
-        prefs.remove(_xiaomiPendingKey(packageName));
-      }
-    }
-    return online;
   }
 
   void _ensureProfileEditable() {

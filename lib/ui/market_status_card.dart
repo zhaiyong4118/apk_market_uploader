@@ -289,7 +289,12 @@ class _Body extends StatelessWidget {
             Expanded(
               child: Row(
                 children: [
-                  const Text('当前版本', style: TextStyle(fontSize: 11.5, color: AppColors.textTertiary)),
+                  Text(
+                    s.status == ReviewStatus.reviewing && market == MarketType.xiaomi
+                        ? '线上版本'
+                        : '当前版本',
+                    style: const TextStyle(fontSize: 11.5, color: AppColors.textTertiary),
+                  ),
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(
@@ -330,6 +335,25 @@ class _Body extends StatelessWidget {
             ),
           ],
         ),
+        if (market == MarketType.xiaomi && s.status == ReviewStatus.reviewing) ...[
+          const SizedBox(height: 5),
+          const Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: EdgeInsets.only(top: 1),
+                child: Icon(Icons.info_outline, size: 12, color: AppColors.warning),
+              ),
+              SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  '小米接口不返回审核中版本，此版本号为线上版本，审核版本请到后台手动核实',
+                  style: TextStyle(fontSize: 11.5, height: 1.4, color: AppColors.warning),
+                ),
+              ),
+            ],
+          ),
+        ],
         if ((s.updateDesc ?? '').trim().isNotEmpty) ...[
           const SizedBox(height: 5),
           _DetailLine(

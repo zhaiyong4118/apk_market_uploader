@@ -230,6 +230,73 @@ void main() {
     expect(find.byTooltip('刷新该市场'), findsNothing);
   });
 
+  testWidgets('小米审核中时标记版本号为线上版本并提示手动核实', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+            body: SizedBox(
+              width: 340,
+              child: MarketStatusCard(
+                market: MarketType.xiaomi,
+                status: const ApkStatus(
+                  market: MarketType.xiaomi,
+                  ok: true,
+                  versionName: 'V1.1.33',
+                  versionCode: 1133,
+                  status: ReviewStatus.reviewing,
+                ),
+                credential: const MarketCredential(
+                  type: MarketType.xiaomi,
+                  fields: {'userName': 'u', 'publicKey': 'p', 'privateKey': 's'},
+                ),
+                packageName: 'com.bjtxts.skyward',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('线上版本'), findsOneWidget);
+    expect(find.text('当前版本'), findsNothing);
+    expect(find.textContaining('审核版本请到后台手动核实'), findsOneWidget);
+  });
+
+  testWidgets('其他市场审核中不显示小米核实提示', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: buildAppTheme(),
+          home: Scaffold(
+            body: SizedBox(
+              width: 340,
+              child: MarketStatusCard(
+                market: MarketType.huawei,
+                status: const ApkStatus(
+                  market: MarketType.huawei,
+                  ok: true,
+                  versionName: 'V1.1.34',
+                  versionCode: 1134,
+                  status: ReviewStatus.reviewing,
+                ),
+                credential: const MarketCredential(
+                  type: MarketType.huawei,
+                  fields: {'clientId': 'c', 'clientSecret': 's', 'appId': 'a'},
+                ),
+                packageName: 'com.bjtxts.skyward',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('当前版本'), findsOneWidget);
+    expect(find.textContaining('手动核实'), findsNothing);
+  });
+
   testWidgets('各市场时间展示统一为 yyyy-MM-dd HH:mm:ss', (tester) async {
     Future<void> pump(String time) => tester.pumpWidget(
           ProviderScope(
